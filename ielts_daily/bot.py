@@ -2,7 +2,7 @@ import logging
 from datetime import datetime
 
 from .config import TEHRAN
-from .content import get_lesson, vocabulary_text
+from .content import ContentUnavailable, get_lesson, vocabulary_text
 from .delivery import send_lesson
 
 LOG = logging.getLogger(__name__)
@@ -42,7 +42,8 @@ QUIZZES = [
 ]
 
 HELP = """رضا، از دکمه‌های زیر یا منوی ☰ استفاده کن.
-/sample یا /today: نمودار و درس کامل امروز (محتوا و تحلیل انگلیسی)
+/sample یا /today: یک روز Task 2 و روز بعد Task 1؛ سؤال و سمپل در یک پیام، تحلیل جدا
+نمودار فقط در روز Task 1 ارسال می‌شود؛ محتوا و تحلیل انگلیسی‌اند.
 /vocab: ده عبارت با معنی انگلیسی
 /grammar: درس کوتاه گرامر با توضیح فارسی
 /quiz: سؤال چندگزینه‌ای با تصحیح فوری
@@ -53,7 +54,8 @@ HELP = """رضا، از دکمه‌های زیر یا منوی ☰ استفاد�
 /status: وضعیت تنظیم امکانات
 
 چت آزاد، تصحیح و تولید درس تازه به OPENAI_API_KEY معتبر و اعتبار حساب نیاز دارند.
-بدون آن، درس‌های آمادهٔ چرخشی، واژگان، گرامر و آزمون کار می‌کنند.
+بدون آن، ۴۸ روز درس با موضوع متفاوت، واژگان، گرامر و آزمون کار می‌کنند.
+پس از پایان بانک، برای موضوع تازه کلید AI یا گسترش بانک لازم است؛ درس قدیمی تکرار نمی‌شود.
 ۱۲ پیام آخر چت حداکثر ۳۰ روز روی سرور نگه داشته و برای پاسخ به سرویس AI فرستاده می‌شوند.
 اطلاعات حساس نفرست. تاریخچه با /reset پاک می‌شود؛ نسخه‌های پشتیبان سرور را هم خودت مدیریت کن.
 ارسال روزانه برای ساعت ۹ تهران تنظیم شده؛ اجرای GitHub ممکن است تأخیر داشته باشد."""
@@ -78,7 +80,7 @@ class Bot:
     def configure(self):
         self.api.call("setMyCommands", {"commands": [{"command": c, "description": d} for c, d in COMMANDS]})
         self.api.call("setMyDescription", {"description": "Daily IELTS Writing samples at 09:00 Tehran time. "
-                      "Task 1 chart, model answers, vocabulary, grammar quizzes and an optional AI tutor."})
+                      "Alternating Task 2 and Task 1, separate model and analysis, quizzes and an optional AI tutor."})
         self.api.call("setMyShortDescription", {
             "short_description": "Daily IELTS Writing practice, vocabulary, quizzes and an optional AI tutor."})
         self.api.call("setChatMenuButton", {"menu_button": {"type": "commands"}})
@@ -123,10 +125,21 @@ class Bot:
                      menu=True)
         elif action in {"sample", "today"}:
             self.say("در حال آماده‌سازی درس امروز…")
-            send_lesson(self.api, self.settings.chat_id, self.lesson(), self.settings.data_dir / "charts")
+            try:
+                lesson = self.lesson()
+            except ContentUnavailable:
+                self.say("موضوع تازه فعلاً آماده نشد؛ برای جلوگیری از تکرار، درس قبلی ارسال نمی‌شود. "
+                         "کلید AI، اتصال و ظرفیت بانک موضوع را بررسی کن.", menu=True)
+                return
+            send_lesson(self.api, self.settings.chat_id, lesson, self.settings.data_dir / "charts")
             self.say("برای تمرین بعدی انتخاب کن:", menu=True)
         elif action == "vocab":
-            self.say(vocabulary_text(self.lesson()), menu=True)
+            try:
+                lesson = self.lesson()
+            except ContentUnavailable:
+                self.say("درس با موضوع تازه فعلاً آماده نشد؛ تنظیمات AI و بانک موضوع را بررسی کن.", menu=True)
+                return
+            self.say(vocabulary_text(lesson), menu=True)
         elif action == "grammar":
             self.say(GRAMMAR, menu=True)
         elif action == "quiz":

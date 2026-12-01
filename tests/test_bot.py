@@ -64,7 +64,8 @@ def test_every_menu_button_is_routed(app):
             app.api.send_text.assert_called()
     app.api.reset_mock()
     app.handle(message("/today"))
-    app.api.send_photo.assert_called_once()
+    app.api.send_photo.assert_not_called()
+    assert app.api.send_html.call_count == 2
 
 
 def test_quiz_checks_answer_and_rejects_old_button(app):
@@ -115,3 +116,17 @@ def test_configure_registers_commands_and_menu(app):
     methods = [call.args[0] for call in app.api.call.call_args_list]
     assert methods == ["setMyCommands", "setMyDescription", "setMyShortDescription", "setChatMenuButton"]
     assert {c for c, _ in COMMANDS} >= {"start", "sample", "vocab", "help", "about"}
+
+
+def test_exhausted_topics_give_user_a_notice_instead_of_recycling(app):
+    app.clock = lambda: datetime(2027, 2, 1, 9, tzinfo=TEHRAN)
+    app.handle(message("/sample"))
+    app.api.send_html.assert_not_called()
+    assert "برای جلوگیری از تکرار" in app.api.send_text.call_args.args[1]
+
+
+def test_task1_sample_button_sends_chart_and_two_messages(app):
+    app.clock = lambda: datetime(2026, 12, 2, 9, tzinfo=TEHRAN)
+    app.handle(callback("sample"))
+    app.api.send_photo.assert_called_once()
+    assert app.api.send_html.call_count == 2

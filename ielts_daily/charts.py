@@ -17,7 +17,7 @@ def make_chart(chart, output):
         bars = ax.bar([n + shift for n in x], values, width, label=str(year), color=color)
         ax.bar_label(bars, padding=4)
     ax.set_xticks(x, chart["groups"])
-    ax.set_xlabel("Age group (years)")
+    ax.set_xlabel("Category")
     ax.set_ylabel(chart["ylabel"])
     ax.set_title(chart["title"], pad=20, fontsize=12, wrap=True)
     ax.set_ylim(0, max(chart["new"] + chart["old"]) * 1.23)

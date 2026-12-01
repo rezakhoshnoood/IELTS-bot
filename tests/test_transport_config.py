@@ -86,3 +86,20 @@ def test_ai_request_contains_persian_tutor_policy():
     with patch("ielts_daily.ai.requests.post", return_value=response) as post:
         assert Tutor("key", "model").reply([], "why") == "پاسخ"
     assert "Persian" in post.call_args.kwargs["json"]["messages"][0]["content"]
+
+
+def test_send_html_uses_html_parse_mode_without_splitting():
+    session = Mock()
+    session.post.return_value.json.return_value = {"ok": True, "result": {"message_id": 5}}
+    Telegram("test", session).send_html(123, "<b>Question</b>\nA &lt; B &amp; C")
+    payload = session.post.call_args.kwargs["json"]
+    assert payload["parse_mode"] == "HTML"
+    assert payload["text"] == "<b>Question</b>\nA &lt; B &amp; C"
+    assert session.post.call_count == 1
+
+
+def test_send_html_rejects_oversize_before_network_call():
+    session = Mock()
+    with pytest.raises(ValueError, match="Telegram limit"):
+        Telegram("test", session).send_html(123, "<b>" + "🧩" * 2000 + "</b>")
+    session.post.assert_not_called()

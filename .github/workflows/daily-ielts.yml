@@ -52,19 +52,20 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               out.write("date=" + datetime.now(TEHRAN).date().isoformat() + "\n")
           PY
-      # Cache only daily lesson/checkpoints, never credentials or listener conversations.
+      # Persist topic history across days; never cache credentials or listener conversations.
       - uses: actions/cache/restore@v4
         with:
           path: data/actions
-          key: daily-v1-${{ github.ref_name }}-${{ steps.day.outputs.date }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: daily-v2-${{ github.ref_name }}-${{ steps.day.outputs.date }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            daily-v1-${{ github.ref_name }}-${{ steps.day.outputs.date }}-
+            daily-v2-${{ github.ref_name }}-${{ steps.day.outputs.date }}-
+            daily-v2-${{ github.ref_name }}-
       - name: Verify bot connection
         run: python -m ielts_daily check
       - name: Configure commands and menu
         if: github.event_name == 'workflow_dispatch' && inputs.configure
         run: python -m ielts_daily configure
-      - name: Send daily chart and complete lesson
+      - name: Send alternating task sample and separate analysis
         env:
           FORCE_RESEND: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
         run: |
@@ -78,4 +79,4 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: data/actions
-          key: daily-v1-${{ github.ref_name }}-${{ steps.day.outputs.date }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: daily-v2-${{ github.ref_name }}-${{ steps.day.outputs.date }}-${{ github.run_id }}-${{ github.run_attempt }}

@@ -12,6 +12,7 @@ from .charts import make_chart, make_profile
 from .config import TEHRAN, Settings
 from .content import get_lesson, render_lesson
 from .delivery import send_lesson
+from .formatting import render_messages
 from .scheduler import tick
 from .storage import Store
 from .telegram import Telegram, TelegramError
@@ -69,9 +70,16 @@ def main(argv=None):
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     if args.command == "preview":
         lesson = get_lesson(args.date, args.output / "lessons")
-        make_chart(lesson["chart"], args.output / "task1_chart.png")
+        if lesson["task"] == 1:
+            make_chart(lesson["chart"], args.output / "task1_chart.png")
         make_profile(args.output / "bot_profile.png")
         (args.output / f"sample_{args.date}.md").write_text(render_lesson(lesson), encoding="utf-8")
+        messages = render_messages(lesson)
+        html = ('<!doctype html><html lang="en"><meta charset="utf-8"><title>IELTS Telegram preview</title>'
+                '<style>body{font:16px/1.6 system-ui;background:#e6eef3;margin:32px auto;max-width:820px}'
+                'section{white-space:pre-wrap;background:white;padding:28px;border-radius:16px;margin:24px}'
+                'i{color:#536471}</style>' + ''.join(f'<section>{m}</section>' for m in messages) + '</html>')
+        (args.output / f"telegram_{args.date}.html").write_text(html, encoding="utf-8")
         LOG.info("Offline preview created in %s", args.output)
         return
     settings = Settings.load()

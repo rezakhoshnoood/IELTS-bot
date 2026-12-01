@@ -1,19 +1,22 @@
 from .charts import make_chart
-from .content import render_lesson
-from .telegram import split_text
+from .formatting import render_messages
 
 
 def send_lesson(api, chat_id, lesson, directory, store=None):
-    """Checkpoint each successful part. store=None deliberately replays a requested sample."""
-    day = lesson["date"]
-    parts = [None, *split_text(render_lesson(lesson))]
-    for index, text in enumerate(parts):
-        if store and store.done(day, chat_id, index):
+    """Two complete HTML text messages, plus a chart ONLY for Task 1; checkpoint each part."""
+    # New format must not inherit positional checkpoints from the old combined-task format.
+    delivery_key = f"{lesson['date']}:v2"
+    sample, analysis = render_messages(lesson)
+    parts = [("text", sample), ("text", analysis)]
+    if lesson["task"] == 1:
+        parts.insert(0, ("photo", None))
+    for index, (kind, text) in enumerate(parts):
+        if store and store.done(delivery_key, chat_id, index):
             continue
-        if index == 0:
-            chart = make_chart(lesson["chart"], directory / f"chart-{day}.png")
-            api.send_photo(chat_id, chart, f"Task 1 — {day}\nSynthetic IELTS practice data")
+        if kind == "photo":
+            chart = make_chart(lesson["chart"], directory / f"chart-{lesson['date']}.png")
+            api.send_photo(chat_id, chart, f"Task 1 — {lesson['date']}\nSynthetic IELTS practice data")
         else:
-            api.send_text(chat_id, text)
+            api.send_html(chat_id, text)
         if store:
-            store.mark(day, chat_id, index)
+            store.mark(delivery_key, chat_id, index)
