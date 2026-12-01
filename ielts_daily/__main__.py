@@ -1,0 +1,101 @@
+import argparse
+import logging
+import signal
+import threading
+import time
+from datetime import date, datetime
+from pathlib import Path
+
+from .ai import Tutor
+from .bot import Bot
+from .charts import make_chart, make_profile
+from .config import TEHRAN, Settings
+from .content import get_lesson, render_lesson
+from .delivery import send_lesson
+from .scheduler import tick
+from .storage import Store
+from .telegram import Telegram, TelegramError
+
+LOG = logging.getLogger(__name__)
+
+
+def listen(settings, api, store, tutor, remove_webhook=False):
+    if remove_webhook:
+        api.call("deleteWebhook", {"drop_pending_updates": False})
+    if api.call("getWebhookInfo").get("url"):
+        raise ValueError("Webhook is active. Stop its service, then use listen --remove-webhook")
+    bot = Bot(settings, api, store, tutor)
+    bot.configure()
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    signal.signal(signal.SIGINT, lambda *_: stop.set())
+    next_schedule = 0.0
+    LOG.info("Listener started; daily delivery mode=%s", settings.delivery_mode)
+    while not stop.is_set():
+        if time.monotonic() >= next_schedule:
+            try:
+                tick(settings, api, store, tutor)
+            except (TelegramError, OSError, ValueError):
+                LOG.warning("Scheduled delivery failed; retrying in five minutes (check connectivity/config)")
+            next_schedule = time.monotonic() + 300
+        try:
+            updates = api.call("getUpdates", {"offset": store.get("offset", 0), "timeout": 25,
+                                               "allowed_updates": ["message", "callback_query"]})
+            for update in updates:
+                try:
+                    bot.handle(update)
+                except (TelegramError, OSError, ValueError):
+                    # No raw exception logging: request URLs and user content may contain secrets.
+                    LOG.warning("Update could not be processed; user can resend their request")
+                store.set("offset", update["update_id"] + 1)
+        except TelegramError:
+            LOG.warning("Polling failed; check token, connectivity or duplicate listeners (409)")
+            stop.wait(10)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="IELTS daily Telegram tutor")
+    sub = parser.add_subparsers(dest="command", required=True)
+    preview = sub.add_parser("preview", help="Generate sample/chart/logo offline, without credentials")
+    preview.add_argument("--date", type=date.fromisoformat, default=datetime.now(TEHRAN).date())
+    preview.add_argument("--output", type=Path, default=Path("artifacts"))
+    send = sub.add_parser("send", help="Send today's lesson; resume from successful parts")
+    send.add_argument("--force", action="store_true", help="Intentionally replay all parts")
+    listener = sub.add_parser("listen", help="Always-on bot; optional built-in scheduler")
+    listener.add_argument("--remove-webhook", action="store_true")
+    sub.add_parser("configure", help="Set bot commands, descriptions and menu")
+    sub.add_parser("check", help="Check bot identity and webhook status without reading updates")
+    args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    if args.command == "preview":
+        lesson = get_lesson(args.date, args.output / "lessons")
+        make_chart(lesson["chart"], args.output / "task1_chart.png")
+        make_profile(args.output / "bot_profile.png")
+        (args.output / f"sample_{args.date}.md").write_text(render_lesson(lesson), encoding="utf-8")
+        LOG.info("Offline preview created in %s", args.output)
+        return
+    settings = Settings.load()
+    api, store = Telegram(settings.token), Store(settings.data_dir)
+    tutor = Tutor(settings.api_key, settings.model) if settings.api_key else None
+    if args.command == "listen":
+        listen(settings, api, store, tutor, args.remove_webhook)
+    elif args.command == "configure":
+        Bot(settings, api, store, tutor).configure()
+        LOG.info("Commands and menu configured successfully")
+    elif args.command == "check":
+        identity = api.call("getMe")
+        webhook = api.call("getWebhookInfo")
+        LOG.info("Bot @%s reachable; webhook active=%s", identity.get("username"), bool(webhook.get("url")))
+    elif args.command == "send":
+        lesson = get_lesson(datetime.now(TEHRAN).date(), settings.data_dir / "lessons", tutor)
+        send_lesson(api, settings.chat_id, lesson, settings.data_dir / "charts", None if args.force else store)
+        LOG.info("Daily lesson delivery complete")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (TelegramError, ValueError, OSError) as error:
+        # Only our sanitized API/config errors are safe to display; OS errors may reveal paths only.
+        LOG.error("%s", error)
+        raise SystemExit(1) from None

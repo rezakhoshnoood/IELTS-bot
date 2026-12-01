@@ -1,0 +1,9 @@
+{
+  "note": "Documentation only: the application reads environment variables, not JSON files.",
+  "BOT_TOKEN": "set-in-environment-only",
+  "CHAT_ID": "752950926",
+  "OPENAI_API_KEY": "optional-set-in-environment-only",
+  "OPENAI_MODEL": "gpt-4o-mini",
+  "DAILY_DELIVERY_MODE": "actions",
+  "DATA_DIR": "data"
+}

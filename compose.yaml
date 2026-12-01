@@ -1,0 +1,19 @@
+services:
+  tutor:
+    build: .
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    environment:
+      DATA_DIR: /app/data
+      MPLCONFIGDIR: /tmp/matplotlib
+    volumes:
+      - tutor-data:/app/data
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+    stop_grace_period: 45s
+volumes:
+  tutor-data:
