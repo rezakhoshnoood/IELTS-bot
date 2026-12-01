@@ -130,3 +130,19 @@ def test_task1_sample_button_sends_chart_and_two_messages(app):
     app.handle(callback("sample"))
     app.api.send_photo.assert_called_once()
     assert app.api.send_html.call_count == 2
+
+
+def test_real_tutor_client_is_wired_to_coarena_for_telegram_chat(app):
+    from unittest.mock import patch
+    from ielts_daily.ai import Tutor
+    from ielts_daily.config import AI_BASE_URL, AI_MODEL
+    app.tutor = Tutor("private-test-key")
+    response = Mock(status_code=200)
+    response.json.return_value = {"model": AI_MODEL, "choices": [
+        {"message": {"content": "درست: She has a book."}, "finish_reason": "stop"}]}
+    with patch("ielts_daily.ai.requests.post", return_value=response) as post:
+        app.handle(message("She have a book?"))
+    assert post.call_args.args[0] == AI_BASE_URL + "/chat/completions"
+    assert post.call_args.kwargs["json"]["model"] == AI_MODEL
+    assert "She has a book" in app.api.send_text.call_args.args[1]
+    assert len(app.store.history(123)) == 2

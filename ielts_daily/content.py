@@ -89,7 +89,7 @@ def _plan(day, tutor, history):
     if index < len(bank):
         return bank[index]
     if not tutor:
-        raise ContentUnavailable("Fresh offline topics exhausted. Set OPENAI_API_KEY or extend the curriculum; "
+        raise ContentUnavailable("Fresh offline topics exhausted. Set COARENA_API_KEY or extend the curriculum; "
                                  "previous topics will not be recycled.")
     known = LEGACY_TOPICS + [t[0] for t in ESSAY_TOPICS] + [t[0] for t in CHART_TOPICS]
     known += [entry["topic"] for entry in history]

@@ -6,10 +6,10 @@ import time
 from datetime import date, datetime
 from pathlib import Path
 
-from .ai import Tutor
+from .ai import AIError, Tutor
 from .bot import Bot
 from .charts import make_chart, make_profile
-from .config import TEHRAN, Settings
+from .config import TEHRAN, AISettings, Settings
 from .content import get_lesson, render_lesson
 from .delivery import send_lesson
 from .formatting import render_messages
@@ -66,6 +66,7 @@ def main(argv=None):
     listener.add_argument("--remove-webhook", action="store_true")
     sub.add_parser("configure", help="Set bot commands, descriptions and menu")
     sub.add_parser("check", help="Check bot identity and webhook status without reading updates")
+    sub.add_parser("check-ai", help="Test Coarena and the pinned model, without Telegram or chat history")
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     if args.command == "preview":
@@ -82,9 +83,14 @@ def main(argv=None):
         (args.output / f"telegram_{args.date}.html").write_text(html, encoding="utf-8")
         LOG.info("Offline preview created in %s", args.output)
         return
+    if args.command == "check-ai":
+        ai = AISettings.load()
+        Tutor(ai.api_key, ai.model, ai.base_url).check()
+        LOG.info("Coarena connection succeeded; provider confirmed model %s", ai.model)
+        return
     settings = Settings.load()
     api, store = Telegram(settings.token), Store(settings.data_dir)
-    tutor = Tutor(settings.api_key, settings.model) if settings.api_key else None
+    tutor = Tutor(settings.api_key, settings.model, settings.base_url) if settings.api_key else None
     if args.command == "listen":
         listen(settings, api, store, tutor, args.remove_webhook)
     elif args.command == "configure":
@@ -103,7 +109,7 @@ def main(argv=None):
 if __name__ == "__main__":
     try:
         main()
-    except (TelegramError, ValueError, OSError) as error:
+    except (AIError, TelegramError, ValueError, OSError) as error:
         # Only our sanitized API/config errors are safe to display; OS errors may reveal paths only.
         LOG.error("%s", error)
         raise SystemExit(1) from None
