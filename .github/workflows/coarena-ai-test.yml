@@ -1,0 +1,29 @@
+name: Coarena AI Connection Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coarena-ai-connection-test
+  cancel-in-progress: false
+
+jobs:
+  check-ai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Test Coarena and require the exact requested model
+        env:
+          COARENA_API_KEY: ${{ secrets.COARENA_API_KEY }}
+          COARENA_BASE_URL: https://coarena.ai/api/v1
+          COARENA_MODEL: deepseek-v4-1-flash-1017
+        run: python -m ielts_daily check-ai

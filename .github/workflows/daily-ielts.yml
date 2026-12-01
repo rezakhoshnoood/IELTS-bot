@@ -30,8 +30,9 @@ jobs:
     env:
       BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
       CHAT_ID: ${{ secrets.CHAT_ID }}
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-      OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'gpt-4o-mini' }}
+      COARENA_API_KEY: ${{ secrets.COARENA_API_KEY }}
+      COARENA_BASE_URL: https://coarena.ai/api/v1
+      COARENA_MODEL: deepseek-v4-1-flash-1017
       DATA_DIR: data/actions
       MPLCONFIGDIR: /tmp/matplotlib
     steps:
