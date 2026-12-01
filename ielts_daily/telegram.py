@@ -4,6 +4,8 @@ from pathlib import Path
 
 import requests
 
+from .formatting import check_message
+
 
 class TelegramError(RuntimeError):
     pass
@@ -60,6 +62,11 @@ class Telegram:
             if keyboard:
                 payload["reply_markup"] = keyboard
             self.call("sendMessage", payload)
+
+    def send_html(self, chat_id, html):
+        # Do not split HTML tags or separate a writing question from its answer.
+        check_message(html)
+        return self.call("sendMessage", {"chat_id": chat_id, "text": html, "parse_mode": "HTML"})
 
     def send_photo(self, chat_id, path, caption):
         with Path(path).open("rb") as photo:

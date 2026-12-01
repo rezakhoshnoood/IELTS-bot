@@ -1,206 +1,352 @@
-"""Shared numerical source for chart and model answer; offline lessons are a labelled rotation."""
-import copy
+"""Alternating, versioned daily lessons with a non-recycling topic ledger."""
+import hashlib
 import json
 import logging
+import random
 import re
 from datetime import date
 
 from .ai import AIError
+from .curriculum import CHART_TOPICS, ESSAY_TOPICS
+from .formatting import plain_text, render_messages
 
 LOG = logging.getLogger(__name__)
-EPOCH = date(2026, 12, 1)
-
-ESSAYS = [
-    ("Some people believe that university education should be free for all students. "
-     "To what extent do you agree or disagree?", """Whether university tuition should be publicly funded is widely debated. Although universal free access could remove a significant financial barrier, I believe that targeted support is a fairer and more sustainable solution. Governments should guarantee that capable students are not excluded by poverty, rather than paying the fees of every undergraduate.
-
-The strongest argument for free university education is that society benefits from an educated population. Graduates can contribute specialist knowledge, develop new technologies and provide essential public services. Moreover, students from disadvantaged backgrounds may avoid higher education because they fear accumulating debt. If tuition charges were removed, some of these young people would be more willing to apply. Their participation could improve social mobility and allow employers to recruit from a broader pool of talent.
-
-Nevertheless, making tuition free for everyone would involve substantial opportunity costs. Public budgets must also support primary schools, hospitals and transport networks, all of which serve people who may never attend university. Subsidising wealthy families would therefore be difficult to justify, particularly where basic services remain inadequate. A more balanced policy would combine generous means-tested grants with affordable loans whose repayments depend on graduate earnings. Such a system could protect access without transferring the entire cost to taxpayers. Universities would also need stable funding to maintain teaching quality as enrolment increased.
-
-In conclusion, financial circumstances should never prevent a qualified student from studying at university. However, this principle does not require universal free tuition. Carefully targeted assistance would direct limited resources towards those who need them most while preserving funding for other essential services."""),
-    ("Some people think governments should invest more in public transport than in building new roads. "
-     "To what extent do you agree or disagree?", """Deciding how to allocate transport budgets is a major challenge for governments. While new roads remain necessary in some locations, I largely agree that public transport should receive greater investment, especially in densely populated cities. This approach can improve access to employment while reducing the environmental costs of daily travel.
-
-Reliable buses and trains allow large numbers of people to travel without using private cars. When services are frequent, affordable and well connected, commuters have a practical alternative to driving. This can reduce congestion and make journeys more predictable for those who still need road access, including delivery workers. Public transport also benefits residents who cannot drive or afford a vehicle. For example, an accessible bus route can connect an isolated neighbourhood with schools, hospitals and employment opportunities. These social advantages are unlikely to result from road expansion alone.
-
-However, prioritising public transport should not mean neglecting the road network entirely. Rural communities may be too dispersed to support frequent rail services, and buses themselves require safe, well-maintained roads. Furthermore, poorly planned investment can produce expensive infrastructure that few passengers use. Authorities should therefore study local travel patterns before choosing projects and should coordinate routes, fares and timetables. If new services failed to meet actual needs, their environmental and financial benefits would be limited. Maintenance and modest improvements may consequently be preferable to either major road construction or ambitious rail projects in certain areas.
-
-In conclusion, public transport deserves a larger share of investment in urban areas because it can address both inequality and congestion. Nevertheless, funding decisions should reflect local conditions, with sufficient resources reserved for essential road maintenance and rural connections."""),
-    ("Some people believe employers should help their workers stay physically healthy. "
-     "Others think this is solely an individual's responsibility. Discuss both views and give your opinion.",
-     """There is disagreement over whether employers should support workers' physical health or leave this entirely to individuals. Personal choices clearly matter, but working conditions also shape the opportunities people have to exercise and recover. I therefore believe responsibility should be shared, with employers creating supportive conditions rather than controlling private behaviour.
-
-Those who emphasise individual responsibility argue that adults are best placed to decide how they live. Employees have different preferences, medical needs and family commitments, so a single workplace fitness programme may not suit everyone. Furthermore, an employer cannot determine what staff eat or how they spend their evenings. Workers must ultimately choose whether to exercise regularly and seek appropriate medical advice. Requiring businesses to manage every aspect of health could also impose unreasonable costs on small firms with limited resources.
-
-Nevertheless, employers influence a substantial part of their employees' daily routines. Excessive overtime and inflexible schedules can make regular physical activity difficult, even for highly motivated people. Businesses can address these barriers by providing reasonable breaks, safe equipment and predictable working hours. Optional exercise classes or support for active commuting may offer additional benefits, provided participation remains voluntary. Such measures could reduce avoidable absence and improve staff retention, although they should not replace adequate staffing or fair workloads. If companies merely promoted gym membership while expecting constant overtime, their health policies would have little practical value.
-
-In conclusion, individuals should make informed decisions about their own health, but employers cannot ignore the effects of workplace conditions. A balanced approach would protect personal freedom while requiring businesses to provide a safe environment and realistic opportunities for healthy routines."""),
-]
-
+EPOCH = date(2026, 12, 1)  # Task 2, Task 1, Task 2 ...; stable across restarts/time zones.
+SCHEMA = 2
+HEADINGS = ["Structure", "Task Achievement", "Grammar", "Cohesion", "Common mistakes", "Practice"]
 VOCABULARY = [
-    ("a marked increase", "a large and clearly noticeable rise"),
-    ("account for", "represent a particular share or explain something"),
+    ("a marked difference", "a clearly noticeable contrast"),
+    ("account for", "represent a share or explain a result"),
     ("by contrast", "used to introduce a difference"),
-    ("a widening gap", "a difference that becomes larger"),
-    ("remain relatively stable", "change very little over a period"),
-    ("means-tested support", "assistance based on a person's financial circumstances"),
-    ("opportunity cost", "the benefit lost when another option is chosen"),
-    ("social mobility", "movement between social or economic positions"),
-    ("allocate resources", "distribute available money, time or materials"),
-    ("a balanced approach", "a method that considers competing needs fairly"),
+    ("a practical alternative", "another realistic option"),
+    ("remain relatively stable", "change very little"),
+    ("targeted support", "assistance directed at a specific need"),
+    ("opportunity cost", "the benefit lost by choosing another option"),
+    ("a qualified position", "an opinion with stated limits"),
+    ("allocate resources", "distribute money, time or materials"),
+    ("a balanced approach", "a method considering competing needs"),
 ]
+LEGACY_TOPICS = ["free university tuition", "public transport versus new roads", "employer health programmes",
+                 "social media hours by age", "public transport use by age", "physical activity by age"]
 
-TASK1_ANALYSIS = """Structure: Paragraph 1 paraphrases the chart. Paragraph 2 gives the overview without listing every number. Paragraph 3 compares the earlier figures. Paragraph 4 reports later values and changes.
 
-Task Achievement: Cover both years and every age group; identify the highest and lowest groups and the overall direction. This is a practice model aiming at advanced writing, not an officially assessed Band 8.5 script. The figures are synthetic educational data, not research findings.
-
-Vocabulary | Meaning
-stood at | had a particular value
-respectively | in the same order as the items mentioned
-recorded an increase | showed a rise
-percentage points | the arithmetic difference between two percentages
-
-Grammar: Use past simple for completed years: 'The figure rose.' Use 'while' to contrast groups and 'from ... to ...' to give endpoints. An increase BY ten is different from an increase TO ten. Use hours for time and percentage points for differences between percentages.
-
-Cohesion: Group related figures, keep the order of age groups consistent, and use 'the oldest group' rather than repeating the full age label every time.
-
-Common mistakes: Do not give reasons that are not in the chart, confuse units, describe a rise as a percentage-point change when the unit is hours, or omit the overview.
-
-Practice: Write a two-sentence overview without numbers. Then compare the youngest and oldest groups in one complex sentence."""
-
-TASK2_ANALYSIS = """Structure: Paragraph 1 introduces the issue and states a position. Paragraph 2 develops the first argument with explanation. Paragraph 3 considers a competing concern and develops a qualified response. Paragraph 4 summarises the position without introducing a new claim.
-
-Task Response: Address every part of the question. The opinion remains consistent, while qualifications make the argument precise. Examples illustrate mechanisms rather than inventing statistics. This is an unofficial advanced practice model, not a guaranteed examination score.
-
-Vocabulary | Meaning
-substantial | large or important
-sustainable | able to continue over time
-a practical alternative | another option that can realistically be used
-limited resources | a restricted supply of money, staff or time
-
-Grammar: Notice subordinate clauses introduced by 'although', relative clauses with 'who' or 'which', and conditional patterns. 'If a policy were poorly designed, its benefits would be limited' expresses a hypothetical result. Keep subjects and verbs in agreement.
-
-Cohesion: Each paragraph has one controlling idea. Pronouns and phrases such as 'this approach' link ideas without adding a connector to every sentence. Contrast must reflect a real logical difference.
-
-Common mistakes: Avoid memorised introductions, unsupported absolute claims, one-sentence body paragraphs and a conclusion that contradicts the introduction. Do not replace precise words with unfamiliar synonyms merely to appear sophisticated.
-
-Practice: Write one topic sentence supporting the opposite view. Develop it with a reason and a concrete example, then add a sentence explaining its limitation."""
+class ContentUnavailable(ValueError):
+    """Fail visibly instead of silently sending a repeated lesson."""
 
 
 def word_count(text):
     return len(text.split())
 
 
-def chart_for(day):
-    index = (day - EPOCH).days % 3
-    topics = [
-        ("Average Weekly Hours Spent on Social Media by Age Group (2015 vs 2024)",
-         "average weekly hours spent on social media", "Hours per week", "hours",
-         [8, 12, 9, 6, 3], [18, 22, 15, 10, 6]),
-        ("Weekly Public Transport Use by Age Group (2015 vs 2024)",
-         "the share of people using public transport weekly", "Percentage of people", "%",
-         [35, 45, 30, 25, 15], [55, 65, 50, 40, 30]),
-        ("Regular Physical Activity by Age Group (2015 vs 2024)",
-         "the share of people doing regular physical activity", "Percentage of people", "%",
-         [40, 50, 35, 30, 20], [60, 70, 55, 45, 35]),
+def task_for(day):
+    if day < EPOCH:
+        raise ValueError("Daily curriculum starts on 2026-12-01")
+    return 2 if (day - EPOCH).days % 2 == 0 else 1
+
+
+def slot_for(day):
+    task_for(day)
+    return (day - EPOCH).days // 2
+
+
+def _atomic_json(path, value):
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding="utf-8")
+    temp.replace(path)
+
+
+def _fingerprint(text):
+    return hashlib.sha256(" ".join(re.findall(r"[a-z0-9]+", text.lower())).encode()).hexdigest()
+
+
+STOP_WORDS = set("a an the of on in at to for from and or by with some people believe think should "
+                 "that this is are be governments introduce policy extent do you agree disagree "
+                 "chart shows summarise information selecting reporting main features make comparisons "
+                 "where relevant percentage adults households different using types between".split())
+
+
+def _similar(a, b):
+    a = set(re.findall(r"[a-z]+", a.lower())) - STOP_WORDS
+    b = set(re.findall(r"[a-z]+", b.lower())) - STOP_WORDS
+    return bool(a and b) and len(a & b) / len(a | b) >= .78
+
+
+def _unique(lesson, history):
+    for previous in history:
+        if previous["date"] == lesson["date"]:
+            continue
+        if (_fingerprint(lesson["topic"]) == _fingerprint(previous["topic"]) or
+                _similar(lesson["topic"], previous["topic"]) or
+                _fingerprint(lesson["prompt"]) == previous["prompt_hash"] or
+                _similar(lesson["prompt"], previous["prompt"]) or
+                _fingerprint(lesson["answer"]) == previous["answer_hash"]):
+            raise ContentUnavailable("Duplicate topic/question/answer rejected; no repeated sample sent")
+
+
+def _plan(day, tutor, history):
+    task, index = task_for(day), slot_for(day)
+    bank = ESSAY_TOPICS if task == 2 else CHART_TOPICS
+    if index < len(bank):
+        return bank[index]
+    if not tutor:
+        raise ContentUnavailable("Fresh offline topics exhausted. Set OPENAI_API_KEY or extend the curriculum; "
+                                 "previous topics will not be recycled.")
+    known = LEGACY_TOPICS + [t[0] for t in ESSAY_TOPICS] + [t[0] for t in CHART_TOPICS]
+    known += [entry["topic"] for entry in history]
+    fields = ("topic, policy (a gerund phrase), benefit (one sentence), example (one concrete sentence), "
+              "concern (one sentence), safeguard (one sentence)" if task == 2 else
+              "topic, measure (a plural noun phrase describing a percentage of people), "
+              "groups (five distinct category labels, maximum 24 characters each)")
+    for _ in range(3):
+        try:
+            plan = tutor.complete([{"role": "system", "content": "Design a genuinely different IELTS topic as JSON."},
+                                   {"role": "user", "content": f"Date {day}; Task {task}. Return fields: {fields}. "
+                                    "Everything must be English. No markdown. Avoid ALL these subjects and close "
+                                    f"paraphrases: {json.dumps(known)}"}], json_mode=True)
+            keys = (["topic", "policy", "benefit", "example", "concern", "safeguard"] if task == 2 else
+                    ["topic", "measure", "groups"])
+            result = tuple(plan[key] for key in keys)
+            if not all(isinstance(v, str) and 3 <= len(v) <= 500 for v in result[:2 if task == 1 else 6]):
+                raise ValueError("Invalid topic plan")
+            if task == 1:
+                groups = result[2]
+                if (not isinstance(groups, list) or len(groups) != 5 or
+                        any(not isinstance(g, str) or not 1 <= len(g) <= 24 for g in groups) or
+                        len(set(groups)) != 5):
+                    raise ValueError("Invalid categories")
+            if any(_similar(result[0], old) for old in known):
+                raise ValueError("Repeated topic")
+            candidate = fallback_lesson(day, result)
+            validate_lesson(candidate, day)
+            _unique(candidate, history)
+            return result
+        except (AIError, ValueError, TypeError, KeyError, AttributeError):
+            LOG.warning("Fresh topic plan unavailable or duplicate; retrying")
+    raise ContentUnavailable("Could not create a valid fresh topic. No old sample was sent; retry later.")
+
+
+def chart_for(day, plan=None):
+    if task_for(day) != 1:
+        return None
+    if plan is None:
+        index = slot_for(day)
+        if index >= len(CHART_TOPICS):
+            raise ContentUnavailable("A new chart topic needs AI after the offline curriculum ends")
+        plan = CHART_TOPICS[index]
+    topic, measure, groups = plan
+    rng = random.Random(f"ielts-v2:{day.isoformat()}")
+    old = rng.sample(range(15, 76, 3), 5)
+    new = [max(3, min(96, n + rng.choice([-12, -6, 6, 12, 18]))) for n in old]
+    if topic in {"Holiday accommodation", "City commuting modes", "University accommodation"}:
+        # Mutually exclusive choices must total 100%, unlike multi-select usage rates.
+        def distribution(values):
+            total = sum(values)
+            shares = [n * 100 // total for n in values]
+            remainder_order = sorted(range(5), key=lambda i: values[i] * 100 % total, reverse=True)
+            for i in remainder_order[:100 - sum(shares)]:
+                shares[i] += 1
+            return shares
+        old, new = distribution(old), distribution(new)
+    return {"title": f"{topic} (2020 vs 2025)", "measure": measure, "ylabel": "Percentage (%)",
+            "unit": "%", "groups": list(groups), "years": [2020, 2025], "old": old, "new": new}
+
+
+def _chart_answer(chart):
+    groups, a, b = chart["groups"], chart["old"], chart["new"]
+    highest = lambda values: " and ".join(g for g, n in zip(groups, values) if n == max(values))  # noqa: E731
+    direction = ("All five categories remained unchanged" if a == b else
+                 "The figures rose or remained unchanged in every category" if all(y >= x for x, y in zip(a, b)) else
+                 "The figures fell or remained unchanged in every category" if all(y <= x for x, y in zip(a, b)) else
+                 "Some categories increased, whereas others declined")
+    changes = [y - x for x, y in zip(a, b)]
+    biggest = max(range(5), key=lambda i: abs(changes[i]))
+    leaders = (f"{highest(a)} recorded the highest proportion in both years, maintaining the leading position "
+               "among the five categories shown." if highest(a) == highest(b) else
+               f"The highest proportion in 2020 was recorded for {highest(a)}, while {highest(b)} "
+               "had the largest figure in 2025.")
+    joint = " and ".join(groups[i] for i in range(5) if abs(changes[i]) == abs(changes[biggest]))
+    return f"""The bar chart compares the percentages of {chart['measure']} across five categories in 2020 and 2025. The figures provide a comparison of participation in each category at two points in time, rather than showing developments throughout the intervening years. All five categories are measured on the same percentage scale.
+
+Overall, {direction[0].lower() + direction[1:]}. {leaders}
+
+In 2020, the figures for {groups[0]}, {groups[1]} and {groups[2]} stood at {a[0]}%, {a[1]}% and {a[2]}%, respectively. The corresponding proportions for {groups[3]} and {groups[4]} were {a[3]}% and {a[4]}%. These values indicate substantial differences between the five categories at the beginning of the period.
+
+By 2025, {groups[0]} accounted for {b[0]}%, compared with {b[1]}% for {groups[1]} and {b[2]}% for {groups[2]}. The remaining two categories, {groups[3]} and {groups[4]}, recorded {b[3]}% and {b[4]}%, respectively. The largest absolute change was {abs(changes[biggest])} percentage points, recorded for {joint}."""
+
+
+def _essay(plan):
+    _, policy, benefit, example, concern, safeguard = plan
+    return f"""The idea of {policy} raises important questions about public priorities. Although a universal solution is unlikely to suit every situation, I broadly support this approach when it is carefully implemented. Its value should be judged by practical outcomes rather than attractive promises alone.
+
+One important argument in its favour concerns the benefits available to those directly affected. {benefit} {example} This illustrates how a clear policy can produce useful changes in everyday life, rather than remaining an abstract ambition. Decision makers need to identify who will gain, explain how the proposal will work and provide the resources required to sustain it over time.
+
+Nevertheless, there are legitimate concerns that supporters must address. {concern} Ignoring such difficulties would weaken the case for reform and could create avoidable resentment among those expected to bear its costs. {safeguard} A limited trial would also allow practical problems to emerge before a wider commitment was made. If evaluation revealed serious disadvantages, the policy could then be adjusted instead of being expanded automatically.
+
+In conclusion, I favour this proposal, but only as part of a realistic and accountable strategy. The potential benefits justify serious consideration, while the possible drawbacks require careful safeguards. Authorities should establish clear objectives, monitor outcomes and remain willing to revise their approach when reliable evidence shows that improvements are needed."""
+
+
+def _analysis(task, plan, answer):
+    if task == 1:
+        return [
+            {"title": "Structure", "body": "P1 paraphrases the chart; P2 gives an overview; P3 reports 2020; "
+             "P4 compares 2025 and identifies the largest absolute change."},
+            {"title": "Task Achievement", "body": "Both years and all five categories are covered. "
+             "The overview identifies directions and leaders. Figures and answer share one synthetic dataset."},
+            {"title": "Grammar", "body": "Past simple describes completed years. 'While' contrasts leaders; "
+             "'respectively' maps figures to categories in order. A change in percentages is in percentage points."},
+            {"title": "Cohesion", "body": "'Overall', 'In 2020' and 'By 2025' organise the report. "
+             "The category order stays consistent across the two detail paragraphs."},
+            {"title": "Common mistakes", "body": "Do not invent causes, confuse percentages with percentage "
+             "points, claim a continuous trend from two observations, or omit the overview."},
+            {"title": "Practice", "body": f"Rewrite the overview for {plan[0].lower()} without numbers. "
+             "Then compare the largest and smallest changes in one sentence."},
+        ]
+    policy, example, concern = plan[1], plan[3], plan[4]
+    return [
+        {"title": "Structure", "body": "P1 states qualified support; P2 develops a benefit and example; "
+         "P3 evaluates a drawback and safeguard; P4 restates the conditional position."},
+        {"title": "Task Response", "body": f"The position on {policy} remains consistent. "
+         f"The example is concrete: {example}"},
+        {"title": "Grammar", "body": "'Although' introduces concession. 'If evaluation revealed ..., the policy "
+         "could ...' is a second conditional, showing a hypothetical consequence rather than a prediction."},
+        {"title": "Cohesion", "body": "'Nevertheless' introduces a genuine counterargument. 'This illustrates' "
+         "refers back to the example; 'this proposal' avoids unnecessary repetition."},
+        {"title": "Common mistakes", "body": f"Address the drawback, not just advantages: {concern} "
+         "Avoid invented statistics and unsupported claims that a policy works for everyone."},
+        {"title": "Practice", "body": "Write a paragraph opposing the proposal. Include one reason, a "
+         "specific example and a concession. Replace one general claim with a more precise explanation."},
     ]
-    title, measure, ylabel, unit, old, new = topics[index]
-    return {"title": title, "measure": measure, "ylabel": ylabel, "unit": unit,
-            "groups": ["13–17", "18–24", "25–34", "35–49", "50+"],
-            "years": [2015, 2024], "old": old, "new": new}
 
 
-def fallback_lesson(day):
-    chart = chart_for(day)
-    a, b = chart["old"], chart["new"]
-    suffix = " hours" if chart["unit"] == "hours" else "%"
-    delta_unit = "hours" if chart["unit"] == "hours" else "percentage points"
-    fmt = lambda n: f"{n}{suffix}"  # noqa: E731
-    answer = f"""The bar chart compares {chart['measure']} across five age groups in 2015 and 2024. It presents figures for people aged 13–17, 18–24, 25–34, 35–49 and 50 or above, allowing differences between both age categories and years to be examined.
+def fallback_lesson(day, plan=None):
+    task, index = task_for(day), slot_for(day)
+    if plan is None:
+        bank = ESSAY_TOPICS if task == 2 else CHART_TOPICS
+        if index >= len(bank):
+            raise ContentUnavailable("Fresh offline topics exhausted; no recycling is allowed")
+        plan = bank[index]
+    chart = chart_for(day, plan) if task == 1 else None
+    prompt = (f"The chart shows the percentage of {chart['measure']} in 2020 and 2025. "
+              "Summarise the information by selecting and reporting the main features, "
+              "and make comparisons where relevant." if task == 1 else
+              f"Some people believe that governments should introduce a policy of {plan[1]}. "
+              "To what extent do you agree or disagree?")
+    answer = _chart_answer(chart) if task == 1 else _essay(plan)
+    return {"schema": SCHEMA, "date": day.isoformat(), "task": task, "topic": plan[0],
+            "source": "Numerical practice template; synthetic data." if task == 1 else
+                      "Offline topic-specific practice template; unofficial model.",
+            "chart": chart, "prompt": prompt, "answer": answer,
+            "analysis": _analysis(task, plan, answer),
+            "vocabulary": [{"phrase": p, "meaning": m} for p, m in VOCABULARY]}
 
-Overall, every age group recorded an increase over the period. People aged 18–24 had the highest figures in both years, whereas those aged 50 and over consistently recorded the lowest values. The ranking of the five groups remained unchanged.
 
-In 2015, the figure for the 18–24 group stood at {fmt(a[1])}, compared with {fmt(a[2])} among 25–34-year-olds and {fmt(a[0])} among teenagers. The two oldest categories had lower figures, at {fmt(a[3])} and {fmt(a[4])}, respectively.
-
-By 2024, the values for teenagers and young adults had risen to {fmt(b[0])} and {fmt(b[1])}, respectively. The figure for the 25–34 group reached {fmt(b[2])}, while the corresponding values for those aged 35–49 and 50 or above were {fmt(b[3])} and {fmt(b[4])}. The youngest group therefore recorded an increase of {b[0] - a[0]} {delta_unit}, compared with {b[4] - a[4]} in the oldest group."""
-    prompt, essay = ESSAYS[(day - EPOCH).days % 3]
-    return {"date": day.isoformat(), "source": "Offline curated rotation (3 lessons; repeats every 3 days)",
-            "chart": chart, "task1_prompt": f"The chart shows {chart['measure']} by age group in 2015 and 2024. "
-            "Summarise the information by selecting and reporting the main features, and make comparisons where relevant.",
-            "task1_answer": answer, "task1_analysis": TASK1_ANALYSIS,
-            "task2_prompt": prompt, "task2_answer": essay, "task2_analysis": TASK2_ANALYSIS,
-            "vocabulary": [{"phrase": p, "meaning": m} for p, m in
-                           VOCABULARY[(day - EPOCH).days % 10:] + VOCABULARY[:(day - EPOCH).days % 10]]}
-
-
-def validate_lesson(lesson, chart):
-    if lesson.get("chart") != chart:
-        raise ValueError("Chart data must not change")
-    for task, low, high in [("task1", 150, 190), ("task2", 250, 290)]:
-        for field in ("prompt", "answer", "analysis"):
-            value = lesson.get(f"{task}_{field}")
-            if not isinstance(value, str) or not value.strip():
-                raise ValueError(f"Missing {task} {field}")
-        if not low <= word_count(lesson[f"{task}_answer"]) <= high:
-            raise ValueError(f"{task} word count out of range")
-        if len(lesson[f"{task}_answer"].split("\n\n")) != 4:
-            raise ValueError("Answers must have four paragraphs")
+def validate_lesson(lesson, day):
+    task = task_for(day)
+    if lesson.get("schema") != SCHEMA or lesson.get("date") != day.isoformat() or lesson.get("task") != task:
+        raise ValueError("Incorrect lesson schema, date or alternating task")
+    for field in ("topic", "source", "prompt", "answer"):
+        if not isinstance(lesson.get(field), str) or not lesson[field].strip():
+            raise ValueError(f"Missing {field}")
+    low, high = (150, 190) if task == 1 else (250, 290)
+    if not low <= word_count(lesson["answer"]) <= high or len(lesson["answer"].split("\n\n")) != 4:
+        raise ValueError("Incorrect answer word count or paragraph count")
+    if task == 1:
+        chart = lesson.get("chart")
+        if not isinstance(chart, dict) or chart.get("years") != [2020, 2025] or chart.get("unit") != "%":
+            raise ValueError("Invalid chart")
+        for key in ("old", "new"):
+            values = chart.get(key)
+            if not isinstance(values, list) or len(values) != 5 or any(type(n) is not int or not 0 <= n <= 100
+                                                                     for n in values):
+                raise ValueError("Invalid numerical data")
+        groups = chart.get("groups")
+        if (not isinstance(groups, list) or len(groups) != 5 or
+                any(not isinstance(g, str) or not 1 <= len(g) <= 24 for g in groups) or len(set(groups)) != 5):
+            raise ValueError("Invalid chart categories")
+        if lesson["answer"] != _chart_answer(chart):
+            raise ValueError("Chart and answer must use the verified numerical template")
+    elif lesson.get("chart") is not None:
+        raise ValueError("Task 2 must not contain a chart")
+    sections = lesson.get("analysis")
+    if (not isinstance(sections, list) or len(sections) != 6 or any(
+        not isinstance(s, dict) or not all(isinstance(s.get(k), str) and s[k].strip() for k in ("title", "body"))
+        for s in sections
+    )):
+        raise ValueError("Six structured analysis sections required")
+    expected = HEADINGS.copy()
+    expected[1] = "Task Achievement" if task == 1 else "Task Response"
+    if [s["title"] for s in sections] != expected:
+        raise ValueError("Required analysis headings missing")
     vocab = lesson.get("vocabulary")
-    if not isinstance(vocab, list) or len(vocab) != 10 or any(
-        not isinstance(v, dict) or not all(isinstance(v.get(k), str) and v[k].strip()
-                                         for k in ("phrase", "meaning")) for v in vocab
-    ):
+    if (not isinstance(vocab, list) or len(vocab) != 10 or any(
+        not isinstance(v, dict) or not all(isinstance(v.get(k), str) and v[k].strip() for k in ("phrase", "meaning"))
+        for v in vocab
+    )):
         raise ValueError("Exactly ten vocabulary entries required")
-    # Reject non-English daily prose (including Persian); conversation is intentionally bilingual.
-    prose = " ".join(lesson[f"{t}_{f}"] for t in ("task1", "task2")
-                     for f in ("prompt", "answer", "analysis")) + json.dumps(vocab, ensure_ascii=False)
+    prose = json.dumps(lesson, ensure_ascii=False)
     if re.search(r"[\u0600-\u06ff]", prose):
-        raise ValueError("Daily lesson must be in English")
+        raise ValueError("Daily content must be English")
+    render_messages(lesson)  # Both messages must fit as complete, independently valid HTML messages.
 
 
 def get_lesson(day, directory, tutor=None):
     directory.mkdir(parents=True, exist_ok=True)
-    path = directory / f"lesson-{day.isoformat()}.json"
-    chart = chart_for(day)
+    path = directory / f"v2-lesson-{day.isoformat()}.json"
+    ledger_path = directory / "topic-history-v2.json"
+    try:
+        history = json.loads(ledger_path.read_text()) if ledger_path.exists() else []
+        if not isinstance(history, list):
+            raise ValueError("Invalid ledger")
+        for entry in history:
+            if not all(isinstance(entry[k], str) for k in ("date", "topic", "prompt", "prompt_hash", "answer_hash")):
+                raise ValueError("Invalid ledger entry")
+    except (ValueError, TypeError, KeyError):
+        raise ContentUnavailable("Topic history is corrupt; restore it before sending to avoid repetitions") from None
+    result = None
     if path.exists():
         try:
-            result = json.loads(path.read_text())
-            validate_lesson(result, chart)
-            return result
-        except (ValueError, KeyError, TypeError, AttributeError):
-            LOG.warning("Invalid lesson cache; rebuilding")
-    result = fallback_lesson(day)
-    if tutor:
-        prompt = f"""Create a NEW daily Academic IELTS lesson for {day.isoformat()}, entirely in English.
-Return a JSON object with keys task2_prompt, task2_answer, task2_analysis, vocabulary.
-Vocabulary is exactly 10 objects with phrase and meaning.
-Use exactly four paragraphs in the answer, separated by two newlines. Task 2: 250-290
-whitespace-separated words. Aim at Band 8.5 quality but never guarantee a score.
-Task 1 is rendered separately from verified numerical templates, so do not generate it.
-Task 2 should be a fresh IELTS-style question
-on education, technology, health, environment or society, varying your topic with the date.
-Each analysis must cover paragraph structure, Task Achievement/Response, a vocabulary table,
-grammar including complex or conditional forms, cohesion, common mistakes and a practice task.
-Do not include markdown code fences. Do not include the chart in your response."""
-        try:
-            generated = tutor.complete([{"role": "system", "content": "You write accurate English IELTS lessons as JSON."},
-                                        {"role": "user", "content": prompt}], json_mode=True)
-            if not isinstance(generated, dict):
-                raise ValueError("Expected object")
-            candidate = copy.deepcopy(result)
-            for key in ("task2_prompt", "task2_answer", "task2_analysis", "vocabulary"):
-                candidate[key] = generated[key]
-            candidate["source"] = "Verified numerical Task 1 template + AI-generated Task 2/vocabulary; unofficial"
-            validate_lesson(candidate, chart)
-            result = candidate
-        except (AIError, ValueError, KeyError, TypeError, AttributeError):
-            LOG.warning("AI lesson unavailable or invalid; using labelled curated lesson")
-    validate_lesson(result, chart)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
-    temporary.replace(path)
-    return copy.deepcopy(result)
+            cached = json.loads(path.read_text())
+            validate_lesson(cached, day)
+            _unique(cached, history)
+            result = cached
+        except (ValueError, TypeError, KeyError, AttributeError):
+            LOG.warning("Invalid current lesson cache; rebuilding from today's topic")
+    if result is None:
+        plan = _plan(day, tutor, history)
+        result = fallback_lesson(day, plan)
+        validate_lesson(result, day)
+        _unique(result, history)
+        # Numerical Task 1 is never rewritten by AI; Task 2 can be enriched without changing topic.
+        if tutor and result["task"] == 2:
+            for _ in range(3):
+                try:
+                    generated = tutor.complete([
+                        {"role": "system", "content": "Write an accurate English IELTS model as JSON."},
+                        {"role": "user", "content": "Improve this exact Task 2 question's model and analysis. "
+                         "Do not change the topic or question. Return only answer (250-290 whitespace-separated "
+                         "words, four paragraphs separated by two newlines), analysis (six title/body objects "
+                         "with exactly the supplied headings), and vocabulary (ten phrase/meaning objects). "
+                         "Aim at advanced writing without guaranteeing a band. Both the entire question + answer "
+                         "and analysis + vocabulary must each fit 3900 UTF-16 characters. Keep analysis concise, "
+                         "specific and entirely English; plain text fields, no markup. " + json.dumps(result)}
+                    ], json_mode=True)
+                    candidate = dict(result)
+                    for key in ("answer", "analysis", "vocabulary"):
+                        candidate[key] = generated[key]
+                    candidate["source"] = "AI-written model for a new planned topic; unofficial, review critically."
+                    validate_lesson(candidate, day)
+                    _unique(candidate, history)
+                    result = candidate
+                    break
+                except (AIError, ValueError, TypeError, KeyError, AttributeError):
+                    LOG.warning("AI model invalid/unavailable; retrying before using today's fresh offline template")
+        validate_lesson(result, day)
+        _unique(result, history)
+        _atomic_json(path, result)
+    entry = {"date": result["date"], "topic": result["topic"], "prompt": result["prompt"],
+             "prompt_hash": _fingerprint(result["prompt"]), "answer_hash": _fingerprint(result["answer"])}
+    _atomic_json(ledger_path, [h for h in history if h["date"] != result["date"]] + [entry])
+    return result
 
 
 def vocabulary_text(lesson):
@@ -209,11 +355,4 @@ def vocabulary_text(lesson):
 
 
 def render_lesson(lesson):
-    return (f"IELTS Daily Practice — {lesson['date']}\n{lesson['source']}\n"
-            "Advanced models aiming at Band 8.5; not an official score.\nSynthetic chart data.\n\n"
-            f"TASK 1 — ACADEMIC\n{lesson['task1_prompt']}\n\n"
-            f"MODEL ANSWER ({word_count(lesson['task1_answer'])} words)\n{lesson['task1_answer']}\n\n"
-            f"ANALYSIS\n{lesson['task1_analysis']}\n\n"
-            f"TASK 2 — ACADEMIC\n{lesson['task2_prompt']}\n\n"
-            f"MODEL ANSWER ({word_count(lesson['task2_answer'])} words)\n{lesson['task2_answer']}\n\n"
-            f"ANALYSIS\n{lesson['task2_analysis']}\n\n{vocabulary_text(lesson)}")
+    return "\n\n---\n\n".join(plain_text(message) for message in render_messages(lesson))
