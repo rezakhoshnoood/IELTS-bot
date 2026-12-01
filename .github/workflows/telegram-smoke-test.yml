@@ -1,0 +1,56 @@
+name: Telegram Connection Test
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/telegram-smoke-test.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telegram-connection-test
+  cancel-in-progress: false
+
+jobs:
+  test-delivery:
+    # A deliberate commit marker allows testing before the first merge to main.
+    # Ordinary pushes and pull requests must not send real Telegram messages.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[telegram-test]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Verify bot identity and send one test message
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
+        run: |
+          python - <<'PY'
+          import sys
+          from ielts_daily.config import Settings
+          from ielts_daily.telegram import Telegram, TelegramError
+
+          try:
+              settings = Settings.load()
+              api = Telegram(settings.token)
+              identity = api.call("getMe")
+              if identity.get("username", "").lower() != "rezaieltswritingbot":
+                  raise ValueError("BOT_TOKEN belongs to a different bot; no message was sent.")
+              api.send_text(settings.chat_id,
+                  "🧪 رضا، این پیام تست ربات IELTS از GitHub Actions است.\n\n"
+                  "✅ ارسال پیام با توکن و شناسهٔ چت تنظیم‌شده انجام شد.\n"
+                  "این تست فقط اتصال و ارسال پیام را بررسی می‌کند؛ "
+                  "چت و دکمه‌ها به اجرای سرویس دائمی و ارسال روزانه به فعال‌بودن زمان‌بند نیاز دارند.")
+              print("SUCCESS: Telegram confirmed sendMessage for the configured private chat.")
+          except (ValueError, TelegramError) as error:
+              # These exception messages are sanitized by our API/config clients.
+              print(f"TEST FAILED: {error}", file=sys.stderr)
+              sys.exit(1)
+          PY
