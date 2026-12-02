@@ -1,5 +1,6 @@
 import argparse
 import logging
+import os
 import signal
 import threading
 import time
@@ -102,8 +103,22 @@ def main(argv=None):
         LOG.info("Bot @%s reachable; webhook active=%s", identity.get("username"), bool(webhook.get("url")))
     elif args.command == "send":
         lesson = get_lesson(datetime.now(TEHRAN).date(), settings.data_dir / "lessons", tutor)
-        send_lesson(api, settings.chat_id, lesson, settings.data_dir / "charts", None if args.force else store)
-        LOG.info("Daily lesson delivery complete")
+        result = send_lesson(api, settings.chat_id, lesson, settings.data_dir / "charts",
+                             None if args.force else store)
+        LOG.info("Daily delivery %s Task %s: %s parts sent, %s already checkpointed, %s total",
+                 lesson["date"], lesson["task"], result["sent"], result["skipped"], result["total"])
+        summary_path = os.getenv("GITHUB_STEP_SUMMARY")
+        if summary_path:
+            with open(summary_path, "a", encoding="utf-8") as summary:
+                summary.write(f"## Daily Telegram delivery\n\n"
+                              f"- Lesson date (Tehran): {lesson['date']}\n"
+                              f"- Task: {lesson['task']}\n"
+                              f"- Parts accepted by Telegram this run: {result['sent']}\n"
+                              f"- Parts skipped (previous successful checkpoints): {result['skipped']}\n"
+                              f"- Expected total parts: {result['total']}\n"
+                              f"- Forced replay: {'yes' if args.force else 'no'}\n\n"
+                              "A successful API response is not confirmation the user read the message. "
+                              "Checkpoints rely on cache persistence, not Telegram delivery receipts.\n")
 
 
 if __name__ == "__main__":

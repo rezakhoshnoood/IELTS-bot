@@ -2,7 +2,8 @@ name: IELTS Daily Sample
 
 on:
   schedule:
-    - cron: "30 5 * * *" # 09:00 Asia/Tehran
+    - cron: "30 5 * * *" # 09:00 Asia/Tehran: primary delivery
+    - cron: "17 6,7 * * *" # 09:47 and 10:47 Tehran: resume missing parts, not forced resends
   workflow_dispatch:
     inputs:
       force:
@@ -75,6 +76,11 @@ jobs:
           else
             python -m ielts_daily send
           fi
+      - name: Report failed delivery
+        if: failure()
+        run: |
+          echo '## Delivery failed' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Check the failed step. A later backup schedule can resume checkpointed parts; a green test workflow alone does not prove daily delivery.' >> "$GITHUB_STEP_SUMMARY"
       - name: Save lesson and delivery checkpoints, including partial progress
         if: always() && steps.day.outputs.date != ''
         uses: actions/cache/save@v4
