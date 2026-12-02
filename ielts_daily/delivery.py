@@ -10,6 +10,7 @@ def send_lesson(api, chat_id, lesson, directory, store=None):
     parts = [("text", sample), ("text", analysis)]
     if lesson["task"] == 1:
         parts.insert(0, ("photo", None))
+    sent = 0
     for index, (kind, text) in enumerate(parts):
         if store and store.done(delivery_key, chat_id, index):
             continue
@@ -20,3 +21,5 @@ def send_lesson(api, chat_id, lesson, directory, store=None):
             api.send_html(chat_id, text)
         if store:
             store.mark(delivery_key, chat_id, index)
+        sent += 1
+    return {"sent": sent, "skipped": len(parts) - sent, "total": len(parts)}

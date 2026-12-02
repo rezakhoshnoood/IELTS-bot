@@ -278,3 +278,41 @@ def test_task2_resume_does_not_resend_successful_sample(tmp_path):
     send_lesson(api, 123, lesson, tmp_path, store)
     api.send_html.assert_called_once()
     assert "Analysis" in api.send_html.call_args.args[1]
+
+
+def test_backup_runs_skip_all_parts_already_sent(tmp_path):
+    api, store = Mock(), Store(tmp_path)
+    lesson = get_lesson(EPOCH, tmp_path / "lessons")
+    first = send_lesson(api, 123, lesson, tmp_path, store)
+    assert first == {"sent": 2, "skipped": 0, "total": 2}
+    api.reset_mock()
+    for _ in range(2):
+        assert send_lesson(api, 123, lesson, tmp_path, store) == {"sent": 0, "skipped": 2, "total": 2}
+    api.send_html.assert_not_called()
+    api.send_photo.assert_not_called()
+
+
+def test_backup_schedule_preserves_primary_and_never_forces_resend():
+    workflow = Path(".github/workflows/daily-ielts.yml").read_text()
+    assert 'cron: "30 5 * * *"' in workflow
+    assert 'cron: "17 6,7 * * *"' in workflow
+    assert "github.event_name == 'workflow_dispatch' && inputs.force" in workflow
+
+
+def test_send_cli_summary_distinguishes_new_sends_from_skips(tmp_path, monkeypatch):
+    from unittest.mock import patch
+    from ielts_daily.__main__ import main
+    monkeypatch.setenv("BOT_TOKEN", "test")
+    monkeypatch.setenv("CHAT_ID", "123")
+    monkeypatch.setenv("DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.delenv("COARENA_API_KEY", raising=False)
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    with patch("ielts_daily.__main__.Telegram"):
+        main(["send"])
+        main(["send"])
+    text = summary.read_text()
+    assert "Parts accepted by Telegram this run: 0" in text
+    assert "previous successful checkpoints" in text
+    assert "test" not in text
+    assert "Forced replay: no" in text
