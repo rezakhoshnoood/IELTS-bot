@@ -15,7 +15,10 @@ except ImportError:
 
 def report_ci_log(log):
     log.seek(0)
-    tail = log.read()[-7000:]
+    text = log.read()
+    # Drop repeated TypeScript stack frames so the actual final cause fits GitHub's annotation limit.
+    lines = [line for line in text.splitlines() if not line.lstrip().startswith("at ")]
+    tail = "\n".join(lines)[-3500:]
     print(tail)
     if os.getenv("GITHUB_ACTIONS") == "true":
         escaped = tail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
