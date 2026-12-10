@@ -1,5 +1,8 @@
 # IELTS Daily Telegram Tutor
 
+> **اگر Docker پیدا نمی‌شود، از [مسیر جدید بدون Docker](workspace/NATIVE.md) استفاده کن.** در تنظیم جدید Codespaces ابتدا `python3 workspace/native.py install` و سپس `python3 workspace/native.py start` اجرا می‌شود؛ راه‌اندازی خودکار Docker در راهنمای قدیمی، مربوط به مسیر اختیاری Docker است.
+
+
 ربات خصوصی تمرین انگلیسی و IELTS برای رضا: درس روزانه، نمودار دقیق Task 1، نمونهٔ Task 2، واژگان، گرامر، آزمون و چت آموزشی اختیاری با AI.
 
 **[راهنمای کامل فارسی راه‌اندازی و فعال‌سازی ← README_SETUP.md](README_SETUP.md)**

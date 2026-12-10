@@ -1,5 +1,8 @@
 # دسترسی به محیط از خود GitHub — بدون نصب Docker روی کامپیوتر
 
+> **اگر Docker پیدا نمی‌شود، از [مسیر جدید بدون Docker](NATIVE.md) استفاده کن.** در تنظیم جدید Codespaces ابتدا `python3 workspace/native.py install` و سپس `python3 workspace/native.py start` اجرا می‌شود؛ راه‌اندازی خودکار Docker در راهنمای قدیمی، مربوط به مسیر اختیاری Docker است.
+
+
 این مخزن اکنون Dev Container مخصوص **GitHub Codespaces** دارد. این روش n8n را داخل Codespace خودت اجرا می‌کند؛ GitHub Pages یا یک سایت استاتیک نیست. ایجاد محیط نیاز به فعال‌بودن Codespaces و سهمیه/پرداخت حساب GitHub دارد.
 
 ## ورود در چند قدم

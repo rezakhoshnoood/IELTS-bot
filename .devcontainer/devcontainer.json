@@ -2,17 +2,21 @@
   "name": "IELTS Automation Workspace",
   "image": "mcr.microsoft.com/devcontainers/python:1-3.11-bookworm",
   "features": {
-    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "22"
+    }
   },
-  "forwardPorts": [5678],
+  "forwardPorts": [
+    5678
+  ],
   "portsAttributes": {
     "5678": {
-      "label": "IELTS • n8n workspace",
+      "label": "IELTS \u2022 n8n workspace",
       "onAutoForward": "openBrowser",
       "protocol": "http"
     }
   },
-  "postStartCommand": "python3 workspace/codespaces.py start",
+  "postStartCommand": "python3 -c \"print('Workspace ready. Run: python3 workspace/native.py install ; then python3 workspace/native.py start . See workspace/NATIVE.md')\"",
   "remoteUser": "vscode",
   "hostRequirements": {
     "cpus": 2,
@@ -21,7 +25,9 @@
   },
   "customizations": {
     "vscode": {
-      "extensions": ["ms-azuretools.vscode-docker"]
+      "extensions": [
+        "ms-azuretools.vscode-docker"
+      ]
     }
   }
 }

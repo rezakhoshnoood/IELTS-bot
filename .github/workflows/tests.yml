@@ -31,3 +31,19 @@ jobs:
           name: offline-sample
           path: artifacts/
           retention-days: 7
+  native-runtime:
+    name: Real n8n runtime (no Docker)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install pinned n8n (no bot or AI credentials)
+        run: python workspace/native.py install
+      - name: Import workflows and test actual web readiness
+        run: python workspace/smoke_native.py

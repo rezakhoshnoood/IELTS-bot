@@ -73,8 +73,8 @@ def test_connect_starts_only_bridge_when_secrets_available(tmp_path, env, monkey
 def test_devcontainer_opens_only_n8n_and_sets_startup():
     config = json.loads(Path(".devcontainer/devcontainer.json").read_text())
     assert config["forwardPorts"] == [5678]
-    assert config["postStartCommand"] == "python3 workspace/codespaces.py start"
-    assert "docker-in-docker" in next(iter(config["features"]))
+    assert "workspace/native.py install" in config["postStartCommand"]
+    assert config["features"]["ghcr.io/devcontainers/features/node:1"]["version"] == "22"
     assert config["portsAttributes"]["5678"]["protocol"] == "http"
 
 
