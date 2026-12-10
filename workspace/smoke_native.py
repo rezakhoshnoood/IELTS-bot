@@ -13,6 +13,15 @@ except ImportError:
     from native import ROOT, RUNTIME, export_workflows, native_env
 
 
+def report_ci_log(log):
+    log.seek(0)
+    tail = log.read()[-7000:]
+    print(tail)
+    if os.getenv("GITHUB_ACTIONS") == "true":
+        escaped = tail.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+        print(f"::error title=n8n runtime diagnostic::{escaped}")
+
+
 def main():
     binary = RUNTIME / "npm/node_modules/.bin/n8n"
     with tempfile.TemporaryDirectory(prefix="n8n-smoke-") as tmp:
@@ -27,8 +36,7 @@ def main():
             imported = subprocess.run([str(binary), "import:workflow", "--separate", f"--input={workflows}"],
                                       cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=180)
             if imported.returncode:
-                log.seek(0)
-                print(log.read()[-10000:])  # CI contains random test credentials only, never real keys.
+                report_ci_log(log)  # CI contains random test credentials only, never real keys.
                 raise RuntimeError("n8n could not import the supplied workflows")
             process = subprocess.Popen([str(binary), "start"], cwd=ROOT, env=env,
                                        stdout=log, stderr=subprocess.STDOUT)
@@ -43,8 +51,7 @@ def main():
                     except (urllib.error.URLError, TimeoutError):
                         pass
                     time.sleep(1)
-                log.seek(0)
-                print(log.read()[-10000:])
+                report_ci_log(log)
                 raise RuntimeError("n8n did not become ready")
             finally:
                 process.terminate()
