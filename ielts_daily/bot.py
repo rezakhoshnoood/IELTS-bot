@@ -2,9 +2,11 @@ import logging
 from datetime import datetime
 
 from .admin import Admin
+from .ai import AIError, user_error
 from .config import TEHRAN
-from .content import ContentUnavailable, get_lesson, vocabulary_text
+from .content import ContentUnavailable, get_lesson, render_lesson, vocabulary_text
 from .delivery import send_lesson
+from .telegram import TelegramError
 
 LOG = logging.getLogger(__name__)
 
@@ -59,6 +61,7 @@ HELP = """رضا، از دکمه‌های زیر یا منوی ☰ استفاد�
 /admin: پنل خصوصی ساخت تسک، پرامپت، زمان‌بندی و API
 /tasks: فهرست تسک‌ها؛ /newtask: ساخت تسک؛ /cancel: لغو عملیات مدیریت
 
+با کلید معتبر، دکمه‌های آموزشی مستقیماً از Coarena پاسخ می‌گیرند؛ مدیریت و راهنما محلی‌اند.
 چت آزاد، تصحیح و تولید درس تازه به COARENA_API_KEY معتبر و اعتبار حساب نیاز دارند.
 بدون آن، ۴۸ روز درس با موضوع متفاوت، واژگان، گرامر و آزمون کار می‌کنند.
 پس از پایان بانک، برای موضوع تازه کلید AI یا گسترش بانک لازم است؛ درس قدیمی تکرار نمی‌شود.
@@ -92,8 +95,9 @@ class Bot:
             "short_description": "Daily IELTS Writing practice, vocabulary, quizzes and an optional AI tutor."})
         self.api.call("setChatMenuButton", {"menu_button": {"type": "commands"}})
 
-    def lesson(self):
-        return get_lesson(self.clock().date(), self.settings.data_dir / "lessons", self.tutor)
+    def lesson(self, *, require_ai=False):
+        return get_lesson(self.clock().date(), self.settings.data_dir / "lessons", self.tutor,
+                          require_ai=require_ai)
 
     def say(self, text, menu=False):
         self.api.send_text(self.settings.chat_id, text, keyboard() if menu else None)
@@ -106,8 +110,13 @@ class Bot:
                       message.get("chat", {}).get("id") == self.settings.chat_id and
                       user.get("id") == self.settings.chat_id)
         if callback:
-            self.api.call("answerCallbackQuery", {"callback_query_id": callback["id"],
-                                                  "text": "" if authorized else "Private bot"})
+            try:
+                self.api.call("answerCallbackQuery", {"callback_query_id": callback["id"],
+                                                      "text": "" if authorized else "Private bot"})
+            except TelegramError:
+                # Telegram may reject acknowledgement of an expired callback; still route the action.
+                # Never log the raw exception/request or bypass owner authorization.
+                LOG.warning("Callback acknowledgement unavailable; continuing authorized routing")
         if not authorized:
             return
         if self.admin.handle(update, message, callback):
@@ -129,11 +138,14 @@ class Bot:
             self.converse(text)
 
     def action(self, action):
+        if self.tutor and action in {"sample", "today", "vocab", "grammar", "quiz", "chat", "writing", "speaking"}:
+            self.provider_menu("sample" if action == "today" else action)
+            return
         if action in {"start", "help", "menu"}:
             self.say(("سلام رضا! به مربی تمرین انگلیسی خوش آمدی.\n\n" if action == "start" else "") + HELP,
                      menu=True)
         elif action in {"sample", "today"}:
-            self.say("در حال آماده‌سازی درس امروز…")
+            self.say("کلید AI تنظیم نشده؛ در حال آماده‌سازی درس آفلاین امروز…")
             try:
                 lesson = self.lesson()
             except ContentUnavailable:
@@ -148,9 +160,9 @@ class Bot:
             except ContentUnavailable:
                 self.say("درس با موضوع تازه فعلاً آماده نشد؛ تنظیمات AI و بانک موضوع را بررسی کن.", menu=True)
                 return
-            self.say(vocabulary_text(lesson), menu=True)
+            self.say("📦 واژگان آفلاین؛ کلید AI تنظیم نشده.\n\n" + vocabulary_text(lesson), menu=True)
         elif action == "grammar":
-            self.say(GRAMMAR, menu=True)
+            self.say("📦 گرامر آفلاین؛ کلید AI تنظیم نشده.\n\n" + GRAMMAR, menu=True)
         elif action == "quiz":
             self.ask_quiz()
         elif action in {"chat", "writing", "speaking"}:
@@ -180,13 +192,109 @@ class Bot:
         else:
             self.say("این دستور شناخته نشد؛ از منو انتخاب کن یا سؤال زبانت را بنویس.", menu=True)
 
+    def typing(self):
+        try:
+            self.api.call("sendChatAction", {"chat_id": self.settings.chat_id, "action": "typing"})
+        except TelegramError:
+            # A cosmetic typing indicator must not prevent the actual provider request.
+            LOG.warning("Typing indicator unavailable")
+
+    def ai_reply(self, question):
+        self.store.prune()
+        self.typing()
+        try:
+            answer = self.tutor.reply(self.store.history(self.settings.chat_id), question)
+            if not isinstance(answer, str) or not answer.strip():
+                raise AIError("Invalid tutor answer", code="invalid_response")
+        except AIError as error:
+            self.say(user_error(error), menu=True)
+            return False
+        self.say(answer, menu=True)
+        self.store.remember(self.settings.chat_id, "user", question)
+        self.store.remember(self.settings.chat_id, "assistant", answer)
+        return True
+
+    def provider_menu(self, action):
+        """Educational clicks use Coarena; local administration never goes to a language model."""
+        self.store.prune()
+        self.store.set("mode", action if action in {"chat", "writing", "speaking"} else "chat")
+        if action == "sample":
+            self.typing()
+            try:
+                lesson = self.lesson(require_ai=True)
+            except AIError as error:
+                self.say(user_error(error), menu=True)
+                return
+            except ContentUnavailable:
+                self.say("موضوع تازه یا سابقهٔ معتبر آماده نشد؛ درس قدیمی جای پاسخ AI ارسال نمی‌شود.", menu=True)
+                return
+            send_lesson(self.api, self.settings.chat_id, lesson, self.settings.data_dir / "charts")
+            self.store.remember(self.settings.chat_id, "user", "[Menu: sample] Explain today's IELTS lesson.")
+            self.store.remember(self.settings.chat_id, "assistant", render_lesson(lesson))
+            self.say("درس با محتوای Coarena آماده شد؛ برای تمرین بعدی انتخاب کن.", menu=True)
+            return
+        if action == "quiz":
+            self.ask_quiz()
+            return
+        prompts = {
+            "vocab": "Teach exactly ten useful English vocabulary phrases on one fresh practical topic. "
+                     "For each give its Persian meaning and one short English example. Add a short exercise. "
+                     "Use a different topic from recent history, clear numbered text, and keep it concise.",
+            "grammar": "Teach one fresh B1-B2 English grammar point, different from recent history. "
+                       "Explain it in Persian with a clear rule, four English examples, two corrected "
+                       "common mistakes, and a short exercise. Use clear section headings.",
+            "writing": "The learner selected Writing feedback. Briefly ask in Persian for the IELTS "
+                       "question and their English draft. Explain what feedback you can give. Do NOT "
+                       "invent a draft, evaluate nonexistent writing, or give a score yet.",
+            "speaking": "Start a new typed IELTS Speaking practice. Give one original English speaking "
+                        "question and short Persian instructions inviting the learner's typed answer. "
+                        "Do not answer on their behalf or claim to evaluate pronunciation or audio.",
+            "chat": "The learner selected the English tutor. Greet briefly in Persian, offer help "
+                    "with English/IELTS and ask one useful question to begin. Do not claim external actions.",
+        }
+        self.ai_reply(f"[Menu: {action}; Tehran date: {self.clock().date().isoformat()}] " + prompts[action])
+
     def ask_quiz(self):
-        index = self.store.get("quiz_next", 0) % len(QUIZZES)
-        question, options, _, _ = QUIZZES[index]
-        # Message id is unavailable before send; nonce invalidates buttons from previous quizzes.
+        if self.tutor:
+            self.typing()
+            try:
+                quiz = self.tutor.complete([
+                    {"role": "system", "content": "Create one original English-learning multiple-choice "
+                     "quiz as JSON only: question (English text), options (2-4 distinct short English strings), "
+                     "correct (zero-based integer), explanation (concise Persian explanation). "
+                     "Do not put the answer or explanation in the question. Question max 1500 UTF-16 units, "
+                     "each option max 70 UTF-16 units, explanation max 1500 UTF-16 units."},
+                    {"role": "user", "content": "A new B1-B2 grammar or vocabulary quiz. Recent learning context: "
+                     + str(self.store.history(self.settings.chat_id))}
+                ], json_mode=True)
+                if not isinstance(quiz, dict):
+                    raise ValueError("Invalid quiz")
+                question, options = quiz.get("question"), quiz.get("options")
+                correct, explanation = quiz.get("correct"), quiz.get("explanation")
+                def fits(text, limit):
+                    return (isinstance(text, str) and bool(text.strip()) and
+                            len(text.encode("utf-16-le")) // 2 <= limit)
+                if (not fits(question, 1500) or not fits(explanation, 1500) or
+                        not isinstance(options, list) or not 2 <= len(options) <= 4 or
+                        any(not fits(o, 70) for o in options) or len(set(options)) != len(options) or
+                        type(correct) is not int or correct not in range(len(options))):
+                    raise ValueError("Invalid quiz")
+                active = {"source": "coarena", "question": question, "options": options,
+                          "correct": correct, "explanation": explanation}
+            except AIError as error:
+                self.say(user_error(error), menu=True)
+                return
+            except (ValueError, TypeError, KeyError):
+                self.say(user_error(AIError("Invalid quiz", code="invalid_response")), menu=True)
+                return
+        else:
+            index = self.store.get("quiz_next", 0) % len(QUIZZES)
+            question, options, _, _ = QUIZZES[index]
+            question = "📦 Offline quiz — AI key not configured.\n\n" + question
+            active = {"index": index}
         nonce = self.store.get("quiz_nonce", 0) + 1
         self.store.set("quiz_nonce", nonce)
-        self.store.set("quiz", {"index": index, "nonce": nonce})
+        self.store.set("quiz", dict(active, nonce=nonce))
         self.api.send_text(self.settings.chat_id, question, {"inline_keyboard": [
             [{"text": option, "callback_data": f"quiz:{nonce}:{n}"}] for n, option in enumerate(options)
         ]})
@@ -202,15 +310,26 @@ class Bot:
         if not active or active["nonce"] != nonce:
             self.say("این آزمون قبلاً پاسخ داده شده یا قدیمی است. /quiz")
             return
-        index = active["index"]
-        _, options, correct, explanation = QUIZZES[index]
+        generated = active.get("source") == "coarena"
+        index = active.get("index", 0)
+        if generated:
+            options, correct, explanation = active["options"], active["correct"], active["explanation"]
+        else:
+            _, options, correct, explanation = QUIZZES[index]
         if choice not in range(len(options)):
             self.say("گزینهٔ معتبر انتخاب کن. /quiz")
             return
         self.store.set("quiz", None)
-        self.store.set("quiz_next", (index + 1) % len(QUIZZES))
-        self.say(("✅ درست!\n" if choice == correct else "هنوز نه؛ پاسخ درست: " + options[correct] + "\n") +
-                 explanation, menu=True)
+        if not generated:
+            self.store.set("quiz_next", (index + 1) % len(QUIZZES))
+        verdict = "✅ درست!\n" if choice == correct else "هنوز نه؛ پاسخ درست: " + options[correct] + "\n"
+        self.say(verdict + explanation, menu=True)
+        if self.tutor:
+            question = active.get("question", QUIZZES[index][0])
+            self.ai_reply("[Quiz feedback] Explain in Persian why the marked answer is correct and give "
+                          "one short English practice sentence. Do not change the recorded correct answer. "
+                          f"Question: {question} Options: {options} Selected: {options[choice]} "
+                          f"Correct: {options[correct]}.")
 
     def converse(self, text):
         if len(text) > 10000:
@@ -220,18 +339,7 @@ class Bot:
             self.say("چت هوشمند هنوز فعال نیست؛ API را از /admin یا COARENA_API_KEY سرور تنظیم کن. "
                      "سؤالت برای پاسخ‌گویی بعدی ذخیره نشد. فعلاً از گرامر، آزمون و درس آماده استفاده کن.", menu=True)
             return
-        from .ai import AIError
         mode = self.store.get("mode", "chat")
         instruction = {"chat": "", "writing": "[Please review this IELTS writing and explain in Persian.]\n",
-                       "speaking": "[Review this typed speaking practice; do not assess pronunciation.]\n"}[mode]
-        self.store.prune()
-        self.api.call("sendChatAction", {"chat_id": self.settings.chat_id, "action": "typing"})
-        try:
-            answer = self.tutor.reply(self.store.history(self.settings.chat_id), instruction + text)
-        except AIError:
-            self.say("سرویس هوشمند فعلاً پاسخ نداد. کلید، اعتبار حساب و اتصال سرور را بررسی کن و دوباره بفرست. "
-                     "درس‌های آماده و آزمون همچنان قابل استفاده‌اند.", menu=True)
-            return
-        self.say(answer, menu=True)
-        self.store.remember(self.settings.chat_id, "user", instruction + text)
-        self.store.remember(self.settings.chat_id, "assistant", answer)
+                       "speaking": "[Review this typed speaking practice; do not assess pronunciation.]\n"}.get(mode, "")
+        self.ai_reply(instruction + text)

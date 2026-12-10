@@ -83,7 +83,7 @@ def _unique(lesson, history):
             raise ContentUnavailable("Duplicate topic/question/answer rejected; no repeated sample sent")
 
 
-def _plan(day, tutor, history):
+def _plan(day, tutor, history, *, require_ai=False):
     task, index = task_for(day), slot_for(day)
     bank = ESSAY_TOPICS if task == 2 else CHART_TOPICS
     if index < len(bank):
@@ -97,7 +97,7 @@ def _plan(day, tutor, history):
               "concern (one sentence), safeguard (one sentence)" if task == 2 else
               "topic, measure (a plural noun phrase describing a percentage of people), "
               "groups (five distinct category labels, maximum 24 characters each)")
-    for _ in range(3):
+    for _ in range(1 if require_ai else 3):
         try:
             plan = tutor.complete([{"role": "system", "content": "Design a genuinely different IELTS topic as JSON."},
                                    {"role": "user", "content": f"Date {day}; Task {task}. Return fields: {fields}. "
@@ -120,8 +120,14 @@ def _plan(day, tutor, history):
             validate_lesson(candidate, day)
             _unique(candidate, history)
             return result
-        except (AIError, ValueError, TypeError, KeyError, AttributeError):
-            LOG.warning("Fresh topic plan unavailable or duplicate; retrying")
+        except AIError:
+            if require_ai:
+                raise
+            LOG.warning("Fresh topic plan unavailable; retrying")
+        except (ValueError, TypeError, KeyError, AttributeError):
+            if require_ai:
+                raise AIError("Coarena returned an invalid topic", code="invalid_response") from None
+            LOG.warning("Fresh topic plan invalid or duplicate; retrying")
     raise ContentUnavailable("Could not create a valid fresh topic. No old sample was sent; retry later.")
 
 
@@ -289,17 +295,19 @@ def validate_lesson(lesson, day):
     render_messages(lesson)  # Both messages must fit as complete, independently valid HTML messages.
 
 
-def get_lesson(day, directory, tutor=None):
+def get_lesson(day, directory, tutor=None, *, require_ai=False):
     # CLI sends and the listener may share this volume on Linux/Docker.
     # Hold a process-wide filesystem lock through generation and ledger updates.
     import fcntl
     directory.mkdir(parents=True, exist_ok=True)
     with (directory / ".content.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        return _get_lesson_locked(day, directory, tutor)
+        return _get_lesson_locked(day, directory, tutor, require_ai=require_ai)
 
 
-def _get_lesson_locked(day, directory, tutor=None):
+def _get_lesson_locked(day, directory, tutor=None, *, require_ai=False):
+    if require_ai and tutor is None:
+        raise AIError("Coarena is required for this lesson", code="missing_key")
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"v2-lesson-{day.isoformat()}.json"
     ledger_path = directory / "topic-history-v2.json"
@@ -321,35 +329,50 @@ def _get_lesson_locked(day, directory, tutor=None):
             result = cached
         except (ValueError, TypeError, KeyError, AttributeError):
             LOG.warning("Invalid current lesson cache; rebuilding from today's topic")
-    if result is None:
-        plan = _plan(day, tutor, history)
+    rebuild = result is None
+    if rebuild:
+        plan = _plan(day, tutor, history, require_ai=require_ai)
         result = fallback_lesson(day, plan)
         validate_lesson(result, day)
         _unique(result, history)
-        # Numerical Task 1 is never rewritten by AI; Task 2 can be enriched without changing topic.
-        if tutor and result["task"] == 2:
-            for _ in range(3):
+    if rebuild or require_ai:
+        # Interactive clicks always contact Coarena; daily cached/offline behavior is unchanged.
+        # Task 1 keeps its numerically verified answer, with AI analysis and vocabulary only.
+        if tutor and (result["task"] == 2 or require_ai):
+            for _ in range(1 if require_ai else 3):
                 try:
+                    fields = ("answer (250-290 whitespace-separated words, four paragraphs separated by "
+                              "two newlines), " if result["task"] == 2 else "")
                     generated = tutor.complete([
-                        {"role": "system", "content": "Write an accurate English IELTS model as JSON."},
-                        {"role": "user", "content": "Improve this exact Task 2 question's model and analysis. "
-                         "Do not change the topic or question. Return only answer (250-290 whitespace-separated "
-                         "words, four paragraphs separated by two newlines), analysis (six title/body objects "
-                         "with exactly the supplied headings), and vocabulary (ten phrase/meaning objects). "
-                         "Aim at advanced writing without guaranteeing a band. Both the entire question + answer "
-                         "and analysis + vocabulary must each fit 3900 UTF-16 characters. Keep analysis concise, "
-                         "specific and entirely English; plain text fields, no markup. " + json.dumps(result)}
+                        {"role": "system", "content": "Write accurate English IELTS teaching content as JSON."},
+                        {"role": "user", "content": "Improve this exact question's teaching content. "
+                         "Do not change the topic, question or numerical data. Return only " + fields +
+                         "analysis (six title/body objects with exactly the supplied headings) and "
+                         "vocabulary (ten phrase/meaning objects). For Task 1, do not return or rewrite "
+                         "the verified numerical answer. Aim at advanced writing without guaranteeing a band. "
+                         "Question + answer and analysis + vocabulary must each fit 3900 UTF-16 characters. "
+                         "Keep analysis concise, specific and entirely English; plain text fields, no markup. "
+                         + json.dumps(result)}
                     ], json_mode=True)
                     candidate = dict(result)
-                    for key in ("answer", "analysis", "vocabulary"):
+                    for key in (("answer", "analysis", "vocabulary") if result["task"] == 2 else
+                                ("analysis", "vocabulary")):
                         candidate[key] = generated[key]
-                    candidate["source"] = "AI-written model for a new planned topic; unofficial, review critically."
+                    candidate["source"] = ("AI-written Coarena model and analysis; unofficial, review critically."
+                                           if result["task"] == 2 else
+                                           "Coarena analysis; verified numerical template with synthetic data.")
                     validate_lesson(candidate, day)
                     _unique(candidate, history)
                     result = candidate
                     break
-                except (AIError, ValueError, TypeError, KeyError, AttributeError):
-                    LOG.warning("AI model invalid/unavailable; retrying before using today's fresh offline template")
+                except AIError:
+                    if require_ai:
+                        raise
+                    LOG.warning("AI unavailable; retrying before today's offline template")
+                except (ValueError, TypeError, KeyError, AttributeError):
+                    if require_ai:
+                        raise AIError("Coarena returned an invalid lesson", code="invalid_response") from None
+                    LOG.warning("AI lesson invalid; retrying before today's offline template")
         validate_lesson(result, day)
         _unique(result, history)
         _atomic_json(path, result)
