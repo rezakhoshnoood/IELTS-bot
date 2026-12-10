@@ -125,6 +125,8 @@ def test_workflows_import_inactive_with_no_credentials_embedded():
     for path in files:
         workflow = json.loads(path.read_text())
         assert workflow["active"] is False
+        import uuid
+        assert str(uuid.UUID(workflow["versionId"])) == workflow["versionId"]
         assert workflow["settings"]["timezone"] == "Asia/Tehran"
         for node in workflow["nodes"]:
             if node["type"] == "n8n-nodes-base.httpRequest":

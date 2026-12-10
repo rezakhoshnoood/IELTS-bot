@@ -143,7 +143,10 @@ def main():
     if settings.delivery_mode != "actions":
         raise ValueError("Use DAILY_DELIVERY_MODE=actions: only n8n schedules workspace delivery")
     token = Path(os.environ["WORKSPACE_API_TOKEN_FILE"]).read_text().strip()
-    server = Server(("0.0.0.0", 8080), handler_for(Bridge(settings), token))
+    host = os.getenv("WORKSPACE_API_HOST", "0.0.0.0")
+    if host not in {"0.0.0.0", "127.0.0.1"}:
+        raise ValueError("Unsupported workspace API bind address")
+    server = Server((host, 8080), handler_for(Bridge(settings), token))
     LOG.info("Private workspace bridge started")
     server.serve_forever()
 

@@ -1,64 +1,54 @@
-# دسترسی به محیط از خود GitHub — بدون نصب Docker روی کامپیوتر
+# دسترسی از GitHub Codespaces
 
-این مخزن اکنون Dev Container مخصوص **GitHub Codespaces** دارد. این روش n8n را داخل Codespace خودت اجرا می‌کند؛ GitHub Pages یا یک سایت استاتیک نیست. ایجاد محیط نیاز به فعال‌بودن Codespaces و سهمیه/پرداخت حساب GitHub دارد.
+## مسیر پیشنهادی جدید: بدون Docker
 
-## ورود در چند قدم
+خروجی `bash: docker: command not found` یعنی Docker در container فعلی نصب نیست. برای این حالت دیگر نیازی به تکرار دستور Docker نیست. **[راهنمای کامل اجرای مستقیم n8n](NATIVE.md)** را دنبال کن.
 
-1. ابتدا PR مربوط به این تنظیمات را در `main` ادغام کن؛ یا هنگام ساخت Codespace همین شاخهٔ `arena/6aab7ba1-ielts-bot` را انتخاب کن.
-2. مخزن را باز کن: <https://github.com/rezakhoshnoood/IELTS-bot>.
-3. **Code → Codespaces → Create codespace on main** را بزن. تنظیم devcontainer این مخزن باید انتخاب شده باشد. برای شاخهٔ دیگر از منوی **New with options** استفاده کن.
-4. چند دقیقه صبر کن تا Docker، PostgreSQL و n8n آماده شوند. این مرحله نیاز به دانلود image از registryهای Microsoft/GitHub/Docker/n8n دارد.
-5. در پایین محیط، تب **Ports** را باز کن. روی لینک پورت **5678** با برچسب **IELTS • n8n workspace** بزن. اگر دیده نشد، **Forward a Port → 5678** را اضافه کن.
-6. **Port Visibility را Private نگه دار.** لینک تقریباً چنین شکلی دارد، نه یک آدرس ازپیش‌ساخته‌شده:
-   `https://CODESPACE-NAME-5678.app.github.dev`
-7. با حساب GitHub خودت مجاز به بازکردن لینک هستی؛ در اولین صفحهٔ n8n **ایمیل و رمز دلخواه مدیر** را بساز. این رمز جدا از ورود GitHub است. هیچ رمز پیش‌فرضی نداریم.
-
-**برای بازکردن پنل و ساخت حساب، کلید تلگرام و AI لازم نیست.** راه‌اندازی خودکار فقط n8n و PostgreSQL را بالا می‌آورد؛ ربات یا زمان‌بندی دیگری را فعال نمی‌کند و ارسال روزانهٔ فعلی GitHub را تغییر نمی‌دهد.
-
-اگر Codespace قدیمی داری، فایل‌های جدید را دریافت و از Command Palette گزینهٔ **Codespaces: Rebuild Container** را بزن. قبل از rebuild/delete از داده‌ها و کلید رمزگذاری backup بگیر؛ Docker volumeهای داخل Docker-in-Docker را در rebuild ماندگار فرض نکن. محیط جدید با دادهٔ تازه ممکن است دوباره صفحهٔ ساخت حساب نشان دهد.
-
-## اتصال ربات به همین محیط
-
-دو روش امن برای کلیدها داری:
-
-- **Codespaces secrets** (متفاوت از Actions secrets): در تنظیمات حساب GitHub به **Settings → Codespaces → Secrets** برو، کلیدهای `BOT_TOKEN`، `CHAT_ID` و `COARENA_API_KEY` را بساز و دسترسی این مخزن را بده. سپس Codespace را restart کن. helper کلیدها را به فایل خصوصی محیط منتقل می‌کند.
-- یا فایل `workspace/.env` را فقط داخل Codespace ویرایش کن؛ آن را commit نکن. مقادیر تصادفی PostgreSQL و encryption key را تغییر نده.
-
-سپس در ترمینال Codespace:
+1. PR اصلاح را در main ادغام کن و کد Codespace را به‌روز کن؛ تغییرات محلی یا `.env` را حذف نکن.
+2. اگر Codespace جدید می‌سازی: **Code → Codespaces → Create codespace on main**. تنظیم جدید Python و Node 22 را آماده می‌کند، نه Docker.
+3. در ترمینال:
 
 ```bash
-python3 workspace/codespaces.py connect
+node --version
+npm --version
+python3 workspace/native.py doctor
+python3 workspace/native.py install
+python3 workspace/native.py start
 ```
 
-در n8n طبق [راهنمای کامل workspace](README.md#۳-اتصال-credential-و-واردکردن-گردشکارها)، یک Credential از نوع Header Auth با Name=`Authorization` و Value=`Bearer ` + token خصوصی `workspace/secrets/bridge_token` بساز. فایل‌های `workspace/workflows/*.json` را Import و Credential را به HTTP nodeها وصل کن. کلید را در خود node یا export وارد نکن.
+4. نصب اولیه زمان می‌برد. بعد از start، ترمینال را باز نگه دار. در تب **Ports** لینک پورت **5678** را با Visibility=**Private** باز کن.
+5. حساب مالک n8n را با ایمیل و رمز قوی انتخابی خودت بساز. رمز پیش‌فرض نداریم. توکن ربات برای بازشدن پنل لازم نیست.
 
-ابتدا workflow تست AI و تست تلگرام را دستی اجرا کن. preview خروجی درس را نشان می‌دهد و send آن را ارسال می‌کند؛ preview خودش پیام نمی‌فرستد. مدل همچنان فقط `deepseek-v4-1-flash-1017` است.
+اگر Node/npm موجود نیست، در Command Palette با Ctrl+Shift+P یا Cmd+Shift+P، **Codespaces: Rebuild Container** را بزن تا تنظیم جدید اعمال شود. قبل از rebuild از داده‌ها پشتیبان بگیر. اگر recovery mode باز شد، **View Creation Log** را بررسی کن؛ این مشکل با تکرار start حل نمی‌شود.
 
-## دستورهای مدیریت
+لینک واقعی پس از ساخت محیط و forward شدن پورت ایجاد می‌شود و معمولاً به شکل `https://CODESPACE-NAME-5678.app.github.dev` است. ساخت Codespace نیازمند مجوز و سهمیه/پرداخت حساب توست؛ مخزن نمی‌تواند محدودیت حساب را دور بزند.
+
+## اتصال ربات
+
+مراحل دقیق در [NATIVE.md](NATIVE.md#۵-اتصال-اختیاری-ربات--فقط-بعد-از-بازشدن-پنل) است. خلاصه:
+
+- کلیدها را در فایل خصوصی `workspace/.env` یا **Codespaces secrets** قرار بده، نه در chat، issue یا export.
+- Secrets مربوط به Actions خودکار به Codespaces منتقل نمی‌شوند.
+- در ترمینال دوم، وابستگی‌های Python و bridge را اجرا کن؛ پورت خصوصی 8080 را forward نکن.
+- workflowهای تبدیل‌شده در `data/n8n-native/workflows/` را import کن و Credential بخش Header Auth را تنظیم کن.
+- اول تست AI و تلگرام را دستی اجرا کن. listener گفتگو خودکار روشن نمی‌شود.
+
+## اگر عمداً مسیر Docker را می‌خواهی
+
+Docker همچنان روی VPS یا محیطی که واقعاً Docker دارد پشتیبانی می‌شود: [راهنمای Docker](README.md). helper قدیمی را فقط وقتی به‌کار ببر که این دستورها کار می‌کنند:
 
 ```bash
-python3 workspace/codespaces.py start    # اجرای مجدد پنل؛ رمزها را بازنویسی نمی‌کند
-python3 workspace/codespaces.py connect  # اجرای پل خصوصی ربات پس از تنظیم کلیدها
-python3 workspace/codespaces.py status
-python3 workspace/codespaces.py stop
+docker --version
+docker compose version
+docker info
+python3 workspace/codespaces.py doctor
+python3 workspace/codespaces.py start
 ```
 
-اگر پورت باز نشد، startup log را بررسی کن؛ برای مشاهدهٔ محدود log برنامه:
+Docker و native دیتابیس/volume متفاوت دارند؛ حساب‌ها و گردش‌کارهای قبلی خودکار منتقل نمی‌شوند. بین روش‌ها بدون backup سوییچ نکن.
 
-```bash
-docker compose --env-file workspace/.env -f workspace/compose.yaml -f workspace/compose.codespaces.yaml logs --tail=60 n8n postgres
-```
+## زمان‌بندی و ماندگاری
 
-کل logها را بدون بررسی اطلاعات خصوصی در issue یا چت منتشر نکن. اگر workflow بعد از اتصال API پاسخ نمی‌دهد، از `connect` و مراحل Credential شروع کن؛ سبز بودن پنل به معنی معتبر بودن کلید AI نیست.
+Codespaces با بی‌کاری stop می‌شود؛ هاست شبانه‌روزی نیست. **ارسال روزانه Actions را خاموش نکن** و زمان‌بندی n8n موقت را فعال نکن، مگر آگاهانه زمان‌بند اصلی را منتقل کرده باشی. ارسال دستی از Codespace می‌تواند همان درس فرستاده‌شده در Actions را تکرار کند، چون checkpointها جدا هستند.
 
-## محدودیت مهم برای ارسال روزانه
-
-**Codespaces هاست شبانه‌روزی نیست.** بعد از بی‌کاری stop می‌شود، هزینه/سهمیه دارد و ممکن است حذف شود. با توقف Codespace نه n8n و نه listener کار نمی‌کنند. برای کار با پنل نیازی به روشن نگه‌داشتن کامپیوتر نداری، اما خود Codespace باید روشن باشد.
-
-تا وقتی سرور دائمی جایگزین نداری، workflow روزانهٔ n8n را **غیرفعال** نگه دار و **GitHub Actions فعلی را خاموش نکن**. اجرای دستی send از این Codespace و Actions دفتر checkpoint جدا دارند و ممکن است همان روز دوباره پیام بفرستند. ورود به پنل به معنی فعال‌شدن listener تلگرام نیست؛ listener را فقط طبق راهنمای workspace و پس از توقف نسخه‌های قبلی، جداگانه اجرا کن.
-
-تنظیمات URL پروکسی HTTPS و secure cookie در `compose.codespaces.yaml` آماده شده است. خود رابط n8n روی HTTP داخلی کار می‌کند و لینک مرورگر HTTPS خصوصی GitHub است. endpoint داخلی bot-api هرگز به Ports اضافه نشود.
-
-## چه چیزی تست شده است؟
-
-تولید تنظیمات Codespaces، محافظت از secrets، دستورهای startup و Compose در CI اعتبارسنجی می‌شوند. ایجاد Codespace واقعی، ورود GitHub، دانلود تصاویر و ساخت حساب روی حساب تو هنوز تست end-to-end نشده‌اند. اگر ساخت محیط با محدودیت billing/سهمیه متوقف شد، باید از تنظیمات حساب GitHub آن را حل کنی؛ کد مخزن نمی‌تواند این محدودیت را دور بزند.
+پوشهٔ `data/n8n-native/` و کلیدهای رمزگذاری را خصوصی و با backup امن نگه دار. حذف Codespace یا rebuild ممکن است داده‌ها را از بین ببرد. اجرای پنل به معنی تأیید دسترسی واقعی کلید Coarena، اجرای listener یا سلامت زمان‌بند نیست.
