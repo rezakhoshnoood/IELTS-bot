@@ -1,0 +1,89 @@
+name: IELTS Daily Sample
+
+on:
+  schedule:
+    - cron: "30 5 * * *" # 09:00 Asia/Tehran: primary delivery
+    - cron: "17 6,7 * * *" # 09:47 and 10:47 Tehran: resume missing parts, not forced resends
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Resend all parts even if already delivered today"
+        type: boolean
+        default: false
+      configure:
+        description: "Also set bot commands and menu (listener still needs a server)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ielts-daily-delivery
+  cancel-in-progress: false
+
+jobs:
+  send:
+    # Set repository variable DAILY_DELIVERY_MODE=server when using the Docker scheduler.
+    if: vars.DAILY_DELIVERY_MODE != 'server'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+      CHAT_ID: ${{ secrets.CHAT_ID }}
+      COARENA_API_KEY: ${{ secrets.COARENA_API_KEY }}
+      COARENA_BASE_URL: https://coarena.ai/api/v1
+      COARENA_MODEL: deepseek-v4-1-flash-1017
+      DATA_DIR: data/actions
+      MPLCONFIGDIR: /tmp/matplotlib
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Validate configuration and determine Tehran date
+        id: day
+        run: |
+          python - <<'PY'
+          import os
+          from datetime import datetime
+          from ielts_daily.config import Settings, TEHRAN
+          Settings.load()
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write("date=" + datetime.now(TEHRAN).date().isoformat() + "\n")
+          PY
+      # Persist topic history across days; never cache credentials or listener conversations.
+      - uses: actions/cache/restore@v4
+        with:
+          path: data/actions
+          key: daily-v2-${{ github.ref_name }}-${{ steps.day.outputs.date }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            daily-v2-${{ github.ref_name }}-${{ steps.day.outputs.date }}-
+            daily-v2-${{ github.ref_name }}-
+      - name: Verify bot connection
+        run: python -m ielts_daily check
+      - name: Configure commands and menu
+        if: github.event_name == 'workflow_dispatch' && inputs.configure
+        run: python -m ielts_daily configure
+      - name: Send alternating task sample and separate analysis
+        env:
+          FORCE_RESEND: ${{ github.event_name == 'workflow_dispatch' && inputs.force }}
+        run: |
+          if [ "$FORCE_RESEND" = "true" ]; then
+            python -m ielts_daily send --force
+          else
+            python -m ielts_daily send
+          fi
+      - name: Report failed delivery
+        if: failure()
+        run: |
+          echo '## Delivery failed' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Check the failed step. A later backup schedule can resume checkpointed parts; a green test workflow alone does not prove daily delivery.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Save lesson and delivery checkpoints, including partial progress
+        if: always() && steps.day.outputs.date != ''
+        uses: actions/cache/save@v4
+        with:
+          path: data/actions
+          key: daily-v2-${{ github.ref_name }}-${{ steps.day.outputs.date }}-${{ github.run_id }}-${{ github.run_attempt }}

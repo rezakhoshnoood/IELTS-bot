@@ -1,0 +1,15 @@
+.git
+.venv
+.env
+.env.*
+data
+artifacts
+__pycache__
+**/__pycache__
+.pytest_cache
+.ruff_cache
+questions.log
+config.json
+# Exclude any private leftovers from the retired web workspace.
+workspace
+ielts-daily

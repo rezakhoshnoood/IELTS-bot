@@ -1,0 +1,20 @@
+.env
+.env.*
+!.env.example
+config.json
+**/config.json
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+data/
+artifacts/
+questions.log
+*.sqlite3*
+# Preserve ignore rules for any private data left by retired installations.
+ielts-daily/lessons/
+workspace/secrets/
+
+# Telegram admin vault encryption key; never publish (including custom DATA_DIR).
+admin-vault.key
