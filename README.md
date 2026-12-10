@@ -19,6 +19,12 @@
 
 پوشهٔ `workspace/` شامل n8n، PostgreSQL، HTTPS اختیاری با Caddy و پل خصوصی به ربات است. با ایمیل و رمز انتخابی در اولین ورود، محتوای روزانه را پیش‌نمایش/ارسال کن، AI و تلگرام را تست کن و زمان‌بندی را از canvas مدیریت کن. برای چت تلگرام پروفایل اختیاری listener موجود است. هیچ رمز پیش‌فرضی در مخزن نیست. این محیط به سرور Docker نیاز دارد و GitHub Pages آن را اجرا نمی‌کند؛ راه‌اندازی وب و ساخت حساب هنوز باید روی سرور انجام شود.
 
+## گردش‌کار مستقل با کامپوننت پرامپت
+
+**[دانلود Telegram Prompt Automation Standalone](workspace/templates/Telegram_Prompt_Automation_Standalone.json)** · **[راهنمای فارسی](workspace/templates/STANDALONE_GUIDE.md)**
+
+بدون bridge یا Python، مستقیماً از Credential سرویس Coarena و Telegram API در n8n استفاده می‌کند. پرامپت، لحن، تعداد پیام و برنامهٔ انتشار را روی canvas ویرایش کن؛ preview پیش‌فرض، HTML امن، مدل ثابت و ثبت سابقهٔ اجرای موفق فعال دارد. خروجی این نسخه متن است؛ تصویر/چت دریافتی/approval پایدار ندارد. جزئیات محدودیت تاریخچه و تکرار در راهنما آمده است.
+
 ## فایل حرفه‌ای گردش‌کار n8n
 
 **[دانلود IELTS Content Studio](workspace/templates/IELTS_Content_Studio.json)** · **[راهنمای Import و تنظیمات](workspace/templates/README.md)**

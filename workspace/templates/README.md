@@ -1,5 +1,7 @@
 # IELTS Professional Content Studio — فایل قابل Import در n8n
 
+> **نسخهٔ مستقل با پرامپت قابل ویرایش و اتصال مستقیم به Coarena/تلگرام:** [Telegram_Prompt_Automation_Standalone.json](Telegram_Prompt_Automation_Standalone.json) · [راهنمای کامل](STANDALONE_GUIDE.md). اگر bridge نمی‌خواهی، از نسخهٔ مستقل استفاده کن؛ توضیحات زیر مربوط به نسخهٔ قدیمی وابسته به bridge است.
+
 فایل اصلی: **[IELTS_Content_Studio.json](IELTS_Content_Studio.json)**
 
 این workflow یک جریان بصری واحد برای مدیریت برنامهٔ محتوای ربات موجود است؛ نه ۷ دکمهٔ جدا. کلیدها داخل فایل نیستند. مدل فقط `deepseek-v4-1-flash-1017` در Coarena است. اتصال به API و تلگرام از طریق **bridge همین مخزن** انجام می‌شود، نه از طریق کپی توکن‌ها در nodeها. فایل به‌تنهایی و بدون bridge اجرا نمی‌شود.

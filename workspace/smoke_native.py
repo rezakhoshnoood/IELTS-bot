@@ -36,8 +36,8 @@ def main():
         env["N8N_SECURE_COOKIE"] = "false"
         # Avoid optional Python task runner warnings: only HTTP nodes are needed by these workflows.
         workflows = export_workflows(folder)
-        shutil.copyfile(ROOT / "workspace/templates/IELTS_Content_Studio.json",
-                        workflows / "IELTS_Content_Studio.json")
+        for template in (ROOT / "workspace/templates").glob("*.json"):
+            shutil.copyfile(template, workflows / template.name)
         with (folder / "runtime.log").open("w+") as log:
             imported = subprocess.run([str(binary), "import:workflow", "--separate", f"--input={workflows}"],
                                       cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=180)
