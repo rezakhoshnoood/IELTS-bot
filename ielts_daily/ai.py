@@ -6,7 +6,28 @@ from .config import AI_BASE_URL, AI_MODEL, validate_ai_target
 
 
 class AIError(RuntimeError):
-    pass
+    def __init__(self, message, *, code="unavailable", status=None):
+        super().__init__(message)
+        self.code, self.status = code, status
+
+
+def user_error(error):
+    """Fixed user-facing text, never an upstream body, key or arbitrary exception string."""
+    if error.code == "missing_key":
+        return "کلید Coarena تنظیم نشده؛ از /admin یا محیط خصوصی سرور آن را تنظیم و تست کن."
+    if error.code == "model_mismatch":
+        return ("Coarena نام دقیق مدل deepseek-v4-1-flash-1017 را تأیید نکرد؛ پاسخ رد شد. "
+                "دسترسی و شناسهٔ مدل را در حساب Coarena بررسی کن؛ مدل دیگری استفاده نشد.")
+    if error.status == 401:
+        return "کلید Coarena پذیرفته نشد (401)؛ آن را از /admin یا محیط سرور اصلاح کن."
+    if error.status == 403:
+        return "دسترسی Coarena رد شد (403)؛ مجوز حساب و مدل را بررسی کن."
+    if error.status == 429:
+        return "Coarena محدودیت نرخ یا اعتبار حساب اعلام کرد (429)؛ کمی بعد و پس از بررسی حساب امتحان کن."
+    if error.code == "invalid_response":
+        return "پاسخ Coarena ناقص یا نامعتبر بود و نمایش داده نشد؛ دوباره تلاش کن."
+    return "سرویس هوشمند فعلاً پاسخ نداد؛ اتصال سرور، کلید، اعتبار و دسترسی مدل را بررسی کن."
+
 
 
 SYSTEM = """You are Reza's patient English and IELTS learning tutor. Answer explanations in Persian by
@@ -39,24 +60,25 @@ class Tutor:
                                      headers={"Authorization": f"Bearer {self.key}"},
                                      json=payload, timeout=(10, 100), allow_redirects=False)
         except requests.RequestException:
-            raise AIError("Coarena connection failed; check server connectivity") from None
+            raise AIError("Coarena connection failed; check server connectivity", code="network") from None
         # Do not follow redirects carrying a credential or expose provider error bodies.
         if response.status_code != 200:
-            raise AIError(f"Coarena request failed (HTTP {response.status_code}); no alternate model was used")
+            raise AIError(f"Coarena request failed (HTTP {response.status_code}); no alternate model was used",
+                          code="http", status=response.status_code)
         try:
             body = response.json()
             if not isinstance(body, dict):
                 raise ValueError("Expected response object")
             # Reject an explicitly different or missing model identifier instead of accepting provider fallback.
             if body.get("model") != self.model:
-                raise AIError("Coarena did not confirm the required model; response rejected")
+                raise AIError("Coarena did not confirm the required model; response rejected", code="model_mismatch")
             choice = body["choices"][0]
             text = choice["message"]["content"]
             if choice.get("finish_reason") != "stop" or not isinstance(text, str) or not text.strip():
                 raise ValueError("Incomplete answer")
             return json.loads(text) if json_mode else text
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-            raise AIError("Coarena returned an invalid or incomplete answer") from None
+            raise AIError("Coarena returned an invalid or incomplete answer", code="invalid_response") from None
 
     def reply(self, history, question):
         return self.complete([{"role": "system", "content": SYSTEM}, *history,
