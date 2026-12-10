@@ -1,0 +1,22 @@
+services:
+  n8n:
+    environment:
+      N8N_SECURE_COOKIE: "true"
+      N8N_PROXY_HOPS: "1"
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      WORKSPACE_DOMAIN: ${WORKSPACE_DOMAIN:?Set a DNS hostname in workspace/.env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - n8n
+volumes:
+  caddy-data:
+  caddy-config:

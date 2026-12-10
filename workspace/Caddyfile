@@ -1,0 +1,4 @@
+{$WORKSPACE_DOMAIN} {
+    encode zstd gzip
+    reverse_proxy n8n:5678
+}

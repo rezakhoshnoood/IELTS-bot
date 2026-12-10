@@ -13,3 +13,4 @@ artifacts/
 questions.log
 *.sqlite3*
 ielts-daily/lessons/
+workspace/secrets/

@@ -290,6 +290,16 @@ def validate_lesson(lesson, day):
 
 
 def get_lesson(day, directory, tutor=None):
+    # The optional listener and n8n bridge share this volume on Linux/Docker.
+    # Hold a process-wide filesystem lock through generation and ledger updates.
+    import fcntl
+    directory.mkdir(parents=True, exist_ok=True)
+    with (directory / ".content.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        return _get_lesson_locked(day, directory, tutor)
+
+
+def _get_lesson_locked(day, directory, tutor=None):
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / f"v2-lesson-{day.isoformat()}.json"
     ledger_path = directory / "topic-history-v2.json"
