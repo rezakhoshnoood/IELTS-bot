@@ -184,3 +184,20 @@ def test_example_config_is_valid_and_uses_only_coarena():
     assert "secrets.COARENA_API_KEY" in workflow
     assert "secrets.OPENAI_API_KEY" not in workflow
     assert AI_MODEL in workflow
+
+
+def test_workflow_reports_safe_failure_without_needing_downloaded_logs(monkeypatch, tmp_path, capsys):
+    import textwrap
+    from pathlib import Path
+
+    workflow = Path('.github/workflows/coarena-ai-test.yml').read_text()
+    block = textwrap.dedent(workflow.split('        run: |\n', 1)[1])
+    script = block.split("python - <<'PYTHON'\n", 1)[1].rsplit('PYTHON', 1)[0]
+    summary = tmp_path / 'summary.md'
+    monkeypatch.setenv('GITHUB_STEP_SUMMARY', str(summary))
+    with patch('ielts_daily.__main__.main', side_effect=AIError('Coarena request failed (HTTP 401)')):
+        with pytest.raises(SystemExit) as error:
+            exec(compile(script, '<coarena-workflow>', 'exec'), {})
+    assert error.value.code == 1
+    assert '::error title=Coarena connection check::' in capsys.readouterr().out
+    assert 'HTTP 401' in summary.read_text()
