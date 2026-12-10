@@ -26,4 +26,23 @@ jobs:
           COARENA_API_KEY: ${{ secrets.COARENA_API_KEY }}
           COARENA_BASE_URL: https://coarena.ai/api/v1
           COARENA_MODEL: deepseek-v4-1-flash-1017
-        run: python -m ielts_daily check-ai
+        run: |
+          python - <<'PYTHON'
+          import os
+          import sys
+          from ielts_daily.__main__ import main
+          from ielts_daily.ai import AIError
+
+          try:
+              main(["check-ai"])
+          except (AIError, ValueError) as error:
+              # These clients only expose fixed config/status errors, never response bodies or keys.
+              message = str(error)
+              annotation = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print(f"::error title=Coarena connection check::{annotation}", flush=True)
+              summary = os.getenv("GITHUB_STEP_SUMMARY")
+              if summary:
+                  with open(summary, "a", encoding="utf-8") as output:
+                      output.write("## Coarena connection check failed\n\n" + message + "\n")
+              sys.exit(1)
+          PYTHON
