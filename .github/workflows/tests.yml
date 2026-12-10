@@ -22,6 +22,7 @@ jobs:
         run: |
           python workspace/setup.py
           docker compose --env-file workspace/.env -f workspace/compose.yaml config --quiet
+          docker compose --env-file workspace/.env -f workspace/compose.yaml -f workspace/compose.codespaces.yaml config --quiet
           WORKSPACE_DOMAIN=automation.example.com docker compose --env-file workspace/.env -f workspace/compose.yaml -f workspace/compose.https.yaml config --quiet
       - run: python -m ielts_daily preview --date 2026-12-01
       - run: python -m ielts_daily preview --date 2026-12-02
