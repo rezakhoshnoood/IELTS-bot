@@ -68,6 +68,7 @@ class Bridge:
                 if action == "preview":
                     sample, analysis = render_messages(lesson)
                     return {"date": lesson["date"], "task": lesson["task"], "topic": lesson["topic"],
+                            "source": lesson["source"], "model": settings.model,
                             "sample_html": sample, "analysis_html": analysis, "chart": lesson["chart"],
                             "note": "Preview is cached and reserves the topic; nothing sent to Telegram"}
                 result = send_lesson(api, settings.chat_id, lesson, settings.data_dir / "charts", store)

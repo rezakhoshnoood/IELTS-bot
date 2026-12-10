@@ -1,5 +1,6 @@
 """CI-only real n8n install verification: import workflows, migrate SQLite and await HTTP readiness."""
 import os
+import shutil
 import subprocess
 import tempfile
 import time
@@ -35,6 +36,8 @@ def main():
         env["N8N_SECURE_COOKIE"] = "false"
         # Avoid optional Python task runner warnings: only HTTP nodes are needed by these workflows.
         workflows = export_workflows(folder)
+        shutil.copyfile(ROOT / "workspace/templates/IELTS_Content_Studio.json",
+                        workflows / "IELTS_Content_Studio.json")
         with (folder / "runtime.log").open("w+") as log:
             imported = subprocess.run([str(binary), "import:workflow", "--separate", f"--input={workflows}"],
                                       cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=180)
