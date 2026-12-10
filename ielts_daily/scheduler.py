@@ -8,14 +8,15 @@ from .delivery import send_lesson
 LOG = logging.getLogger(__name__)
 
 
-def due(now):
+def due(now, at="09:00"):
     local = now.astimezone(TEHRAN)
-    return local.hour >= 9
+    return local.strftime("%H:%M") >= at
 
 
 def tick(settings, api, store, tutor=None, now=None):
     now = (now or datetime.now(TEHRAN)).astimezone(TEHRAN)
-    if settings.delivery_mode != "server" or not due(now):
+    if (settings.delivery_mode != "server" or not store.get("server_daily_enabled", True)
+            or not due(now, store.get("server_daily_time", "09:00"))):
         return False
     day = now.date().isoformat()
     if store.get("last_daily") == day:

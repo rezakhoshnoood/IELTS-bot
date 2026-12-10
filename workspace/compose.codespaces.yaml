@@ -1,5 +1,0 @@
-services:
-  n8n:
-    environment:
-      N8N_PROXY_HOPS: "1"
-      N8N_SECURE_COOKIE: "true"

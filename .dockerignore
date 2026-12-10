@@ -10,5 +10,6 @@ __pycache__
 .ruff_cache
 questions.log
 config.json
-workspace/.env
-workspace/secrets
+# Exclude any private leftovers from the retired web workspace.
+workspace
+ielts-daily

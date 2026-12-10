@@ -1,6 +1,7 @@
 import logging
 from datetime import datetime
 
+from .admin import Admin
 from .config import TEHRAN
 from .content import ContentUnavailable, get_lesson, vocabulary_text
 from .delivery import send_lesson
@@ -14,6 +15,8 @@ COMMANDS = [
     ("speaking", "Practise a speaking answer in text"), ("chat", "Chat with your English tutor"),
     ("reset", "Delete chat history and reset practice"), ("status", "Check configured features"),
     ("help", "Help and menu"), ("about", "About this bot"),
+    ("admin", "Private task and API control panel"), ("tasks", "Manage scheduled activities"),
+    ("newtask", "Create a scheduled activity"), ("cancel", "Cancel admin operation"),
 ]
 
 
@@ -27,6 +30,7 @@ def keyboard():
          {"text": "🗣 تمرین اسپیکینگ", "callback_data": "speaking"}],
         [{"text": "💬 چت آموزشی", "callback_data": "chat"},
          {"text": "🧹 پاک‌کردن حافظه", "callback_data": "reset"}],
+        [{"text": "⚙️ مدیریت تسک و API", "callback_data": "adm:home"}],
         [{"text": "❓ راهنما", "callback_data": "help"},
          {"text": "ℹ️ درباره", "callback_data": "about"}],
     ]}
@@ -52,6 +56,8 @@ HELP = """رضا، از دکمه‌های زیر یا منوی ☰ استفاد�
 /chat: سؤال یادگیری زبان را آزادانه بنویس؛ توضیح فارسی و مثال انگلیسی می‌گیری
 /reset: حذف حافظهٔ چت و شروع مجدد
 /status: وضعیت تنظیم امکانات
+/admin: پنل خصوصی ساخت تسک، پرامپت، زمان‌بندی و API
+/tasks: فهرست تسک‌ها؛ /newtask: ساخت تسک؛ /cancel: لغو عملیات مدیریت
 
 چت آزاد، تصحیح و تولید درس تازه به COARENA_API_KEY معتبر و اعتبار حساب نیاز دارند.
 بدون آن، ۴۸ روز درس با موضوع متفاوت، واژگان، گرامر و آزمون کار می‌کنند.
@@ -76,6 +82,7 @@ class Bot:
     def __init__(self, settings, api, store, tutor=None, clock=None):
         self.settings, self.api, self.store, self.tutor = settings, api, store, tutor
         self.clock = clock or (lambda: datetime.now(TEHRAN))
+        self.admin = Admin(self)
 
     def configure(self):
         self.api.call("setMyCommands", {"commands": [{"command": c, "description": d} for c, d in COMMANDS]})
@@ -102,6 +109,8 @@ class Bot:
             self.api.call("answerCallbackQuery", {"callback_query_id": callback["id"],
                                                   "text": "" if authorized else "Private bot"})
         if not authorized:
+            return
+        if self.admin.handle(update, message, callback):
             return
         if callback:
             action = callback.get("data", "")
@@ -150,7 +159,7 @@ class Bot:
                        "writing": "صورت سؤال و متن انگلیسی خودت را بفرست؛ ساختار، گرامر و واژگان را بررسی می‌کنم.",
                        "speaking": "پرسش: Describe a skill you would like to learn.\n"
                                    "پاسخت را به انگلیسی تایپ کن؛ روی روانی متن، واژگان و گرامر کار می‌کنیم، نه تلفظ."}
-            suffix = "" if self.tutor else "\n⚠️ برای بازخورد شخصی ابتدا COARENA_API_KEY را روی سرور تنظیم کن."
+            suffix = "" if self.tutor else "\n⚠️ برای بازخورد شخصی ابتدا کلید Coarena را از /admin تنظیم و تست کن."
             self.say(prompts[action] + suffix, menu=True)
         elif action == "reset":
             self.store.clear(self.settings.chat_id)
@@ -161,8 +170,9 @@ class Bot:
             self.say("✅ پاسخ‌گوی ربات در حال اجراست.\n"
                      f"کلید Coarena: {'تنظیم شده (اعتبار اتصال هنوز تأیید نشده)' if self.tutor else 'تنظیم نشده'}\n"
                      f"مدل مجاز: {self.settings.model}\n"
-                     f"روش ارسال روزانه: {self.settings.delivery_mode}\n"
-                     "زمان هدف: ۰۹:۰۰ Asia/Tehran. این پیام موفقیت ارسال زمان‌بندی‌شده را تضمین نمی‌کند.", menu=True)
+                     f"روش ارسال روزانهٔ قدیمی: {self.settings.delivery_mode}\n"
+                     f"تسک‌های سفارشی فعال: {sum(t['enabled'] for t in self.admin.tasks.all())}\n"
+                     "مدیریت زمان‌بندی و API: /admin. این پیام موفقیت ارسال زمان‌بندی‌شده را تضمین نمی‌کند.", menu=True)
         elif action == "about":
             self.say("مربی خصوصی تمرین IELTS برای رضا؛ نمودارهای آموزشی با دادهٔ ساختگی و مدل‌های پیشرفته. "
                      "نمره‌ها رسمی یا تضمینی نیستند. محتوای روزانه انگلیسی و توضیح چت به‌طور پیش‌فرض فارسی است.",
@@ -207,7 +217,7 @@ class Bot:
             self.say("لطفاً متن را در کمتر از ۱۰٬۰۰۰ کاراکتر بفرست.")
             return
         if not self.tutor:
-            self.say("چت هوشمند هنوز فعال نیست؛ COARENA_API_KEY باید روی سرور تنظیم شود. "
+            self.say("چت هوشمند هنوز فعال نیست؛ API را از /admin یا COARENA_API_KEY سرور تنظیم کن. "
                      "سؤالت برای پاسخ‌گویی بعدی ذخیره نشد. فعلاً از گرامر، آزمون و درس آماده استفاده کن.", menu=True)
             return
         from .ai import AIError

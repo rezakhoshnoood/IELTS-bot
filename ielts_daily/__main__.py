@@ -12,6 +12,7 @@ from .bot import Bot
 from .charts import make_chart, make_profile
 from .config import TEHRAN, AISettings, Settings
 from .content import get_lesson, render_lesson
+from .credentials import Credentials
 from .delivery import send_lesson
 from .formatting import render_messages
 from .scheduler import tick
@@ -32,14 +33,21 @@ def listen(settings, api, store, tutor, remove_webhook=False):
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
     next_schedule = 0.0
+    next_activities = 0.0
     LOG.info("Listener started; daily delivery mode=%s", settings.delivery_mode)
     while not stop.is_set():
         if time.monotonic() >= next_schedule:
             try:
-                tick(settings, api, store, tutor)
+                tick(settings, api, store, bot.tutor)
             except (TelegramError, OSError, ValueError):
                 LOG.warning("Scheduled delivery failed; retrying in five minutes (check connectivity/config)")
             next_schedule = time.monotonic() + 300
+        if time.monotonic() >= next_activities:
+            try:
+                bot.admin.tasks.tick(bot.tutor, api, settings.chat_id, bot.clock())
+            except (TelegramError, AIError, OSError, ValueError):
+                LOG.warning("Activity scheduling failed; inspect the private admin panel")
+            next_activities = time.monotonic() + 30
         try:
             updates = api.call("getUpdates", {"offset": store.get("offset", 0), "timeout": 25,
                                                "allowed_updates": ["message", "callback_query"]})
@@ -91,7 +99,7 @@ def main(argv=None):
         return
     settings = Settings.load()
     api, store = Telegram(settings.token), Store(settings.data_dir)
-    tutor = Tutor(settings.api_key, settings.model, settings.base_url) if settings.api_key else None
+    tutor = Credentials(settings, store).tutor()
     if args.command == "listen":
         listen(settings, api, store, tutor, args.remove_webhook)
     elif args.command == "configure":

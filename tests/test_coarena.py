@@ -1,4 +1,3 @@
-import json
 from unittest.mock import Mock, patch
 
 import pytest
@@ -176,7 +175,8 @@ def test_provider_health_failure_is_not_reported_as_success(monkeypatch, caplog)
 
 def test_example_config_is_valid_and_uses_only_coarena():
     from pathlib import Path
-    example = json.loads(Path("ielts-daily/config.example.json").read_text())
+    example = dict(line.split("=", 1) for line in Path(".env.example").read_text().splitlines()
+                   if line and not line.startswith("#") and "=" in line)
     assert example["COARENA_MODEL"] == AI_MODEL
     assert example["COARENA_BASE_URL"] == AI_BASE_URL
     assert "OPENAI_API_KEY" not in example

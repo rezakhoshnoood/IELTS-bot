@@ -16,14 +16,12 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
       - run: pytest -q
-      - name: Validate workspace Compose configuration without printing secrets
-        env:
-          BOT_TOKEN: ci-placeholder-not-a-real-token
+      - name: Validate bot Compose configuration (dummy credentials only)
         run: |
-          python workspace/setup.py
-          docker compose --env-file workspace/.env -f workspace/compose.yaml config --quiet
-          docker compose --env-file workspace/.env -f workspace/compose.yaml -f workspace/compose.codespaces.yaml config --quiet
-          WORKSPACE_DOMAIN=automation.example.com docker compose --env-file workspace/.env -f workspace/compose.yaml -f workspace/compose.https.yaml config --quiet
+          umask 077
+          printf 'BOT_TOKEN=ci-placeholder-not-a-real-token\nCHAT_ID=123\n' > .env
+          docker compose config --quiet
+          rm .env
       - run: python -m ielts_daily preview --date 2026-12-01
       - run: python -m ielts_daily preview --date 2026-12-02
       - uses: actions/upload-artifact@v4
@@ -31,19 +29,3 @@ jobs:
           name: offline-sample
           path: artifacts/
           retention-days: 7
-  native-runtime:
-    name: Real n8n runtime (no Docker)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - name: Install pinned n8n (no bot or AI credentials)
-        run: python workspace/native.py install
-      - name: Import workflows and test actual web readiness
-        run: python workspace/smoke_native.py

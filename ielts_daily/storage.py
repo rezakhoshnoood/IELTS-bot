@@ -7,6 +7,7 @@ class Store:
     def __init__(self, directory):
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.db = sqlite3.connect(directory / "bot.sqlite3", timeout=30)
+        (directory / "bot.sqlite3").chmod(0o600)
         self.db.executescript("""
           CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
           CREATE TABLE IF NOT EXISTS history (

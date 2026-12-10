@@ -290,7 +290,7 @@ def validate_lesson(lesson, day):
 
 
 def get_lesson(day, directory, tutor=None):
-    # The optional listener and n8n bridge share this volume on Linux/Docker.
+    # CLI sends and the listener may share this volume on Linux/Docker.
     # Hold a process-wide filesystem lock through generation and ledger updates.
     import fcntl
     directory.mkdir(parents=True, exist_ok=True)
