@@ -34,12 +34,26 @@ python3 workspace/codespaces.py connect
 
 ابتدا workflow تست AI و تست تلگرام را دستی اجرا کن. preview خروجی درس را نشان می‌دهد و send آن را ارسال می‌کند؛ preview خودش پیام نمی‌فرستد. مدل همچنان فقط `deepseek-v4-1-flash-1017` است.
 
+## رفع خطای FileNotFoundError در شروع
+
+در نسخهٔ قبلی، نبودن دستور Docker پشت پیام کلی `Workspace could not complete this action (FileNotFoundError)` پنهان می‌شد. این خطا به‌تنهایی ثابت نمی‌کند فایل خاصی حذف شده است؛ علت می‌تواند نبودن executable یا فایل لازم باشد.
+
+1. در ترمینال Codespace اجرا کن: `command -v docker`. اگر هیچ خروجی نداشت، Docker در container فعلی نصب نیست؛ احتمالاً محیط قدیمی یا recovery container باز شده است.
+2. قبل از rebuild از داده‌های موجود backup بگیر. `workspace/.env`، کلید رمزگذاری و داده‌های Docker را حذف نکن. اگر هنوز پنل هرگز اجرا نشده، احتمال وجود دیتابیس کمتر است، ولی با فرض نبودن داده چیزی را پاک نکن.
+3. با `Ctrl+Shift+P` (در Mac: `Cmd+Shift+P`) گزینهٔ **Codespaces: Rebuild Container** را اجرا کن و تنظیم **IELTS Automation Workspace** همین مخزن را انتخاب کن. راه‌اندازی پس از rebuild ممکن است چند دقیقه طول بکشد.
+4. اگر محیط در recovery mode ماند، **View Creation Log** را باز کن؛ خطای دانلود image یا نصب Docker feature باید همان‌جا برطرف شود. اجرای دوبارهٔ start، Docker مفقود را نصب نمی‌کند.
+5. بررسی کن: `docker --version`، سپس `docker compose version` و `docker info`. خطای permission/engine با نبودن Docker متفاوت است.
+6. پس از دریافت نسخهٔ جدید کد، دستور `python3 workspace/codespaces.py doctor` تشخیص امن و تفکیک‌شده ارائه می‌دهد؛ سپس `python3 workspace/codespaces.py start` را اجرا کن.
+
+اگر Docker موجود است و همچنان خطا داری، فقط خروجی دستورهای نسخه و پیام doctor را بفرست؛ `cat workspace/.env` یا خروجی کامل `docker inspect` و متغیرهای محیطی را منتشر نکن. این راهنما برای نصب Docker با curl یا حذف داده‌ها توصیه‌ای نمی‌دهد.
+
 ## دستورهای مدیریت
 
 ```bash
 python3 workspace/codespaces.py start    # اجرای مجدد پنل؛ رمزها را بازنویسی نمی‌کند
 python3 workspace/codespaces.py connect  # اجرای پل خصوصی ربات پس از تنظیم کلیدها
 python3 workspace/codespaces.py status
+python3 workspace/codespaces.py doctor   # عیب‌یابی بدون ساخت تنظیمات یا چاپ کلیدها
 python3 workspace/codespaces.py stop
 ```
 
